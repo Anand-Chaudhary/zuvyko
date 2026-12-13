@@ -41,6 +41,12 @@ This command will move the starter code to the **example** directory and create 
 - If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
 - Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
 
+## Styling
+
+NativeWind is configured with Tailwind CSS. Use utility classes through the
+`className` prop on supported React Native components. The Tailwind stylesheet is
+`src/global.css`, imported by the root Expo Router layout.
+
 ## Learn more
 
 To learn more about developing your project with Expo, look at the following resources:
