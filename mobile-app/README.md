@@ -47,6 +47,9 @@ NativeWind is configured with Tailwind CSS. Use utility classes through the
 `className` prop on supported React Native components. The Tailwind stylesheet is
 `src/global.css`, imported by the root Expo Router layout.
 
+Shared color, font, and radius tokens are mapped in `tailwind.config.js`; use
+semantic classes such as `bg-background` and `text-foreground`.
+
 ## Learn more
 
 To learn more about developing your project with Expo, look at the following resources:

@@ -1,10 +1,5 @@
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Text } from 'react-native';
+import { Redirect } from 'expo-router';
 
-export default function HomeScreen() {
-  return (
-    <SafeAreaView className="flex-1 items-center justify-center">
-      <Text className="text-xl font-semibold">Welcome to the Home Screen!</Text>
-    </SafeAreaView>
-  );
+export default function Index() {
+  return <Redirect href="/auth/login" />;
 }
