@@ -26,6 +26,10 @@ import {
 import { useRouter } from "expo-router";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
+import Toast from "react-native-toast-message";
+
+import { getAuthErrorMessage } from "@/services/api/auth.api";
+import { useAuthStore } from "@/store/auth.store";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -111,6 +115,7 @@ function Field({
 
 export default function LoginPage() {
   const router = useRouter();
+  const login = useAuthStore((state) => state.login);
   const { height } = useWindowDimensions();
 
   // Sheet slides up, hero fades in. Hero fades out while the keyboard is open
@@ -191,7 +196,14 @@ export default function LoginPage() {
 
     try {
       setLoading(true);
-      // TODO: call the login API here
+      await login({ email: email.trim().toLowerCase(), password });
+      router.replace("/(tabs)/home");
+    } catch (error) {
+      Toast.show({
+        type: "error",
+        text1: "Login failed",
+        text2: getAuthErrorMessage(error),
+      });
     } finally {
       setLoading(false);
     }

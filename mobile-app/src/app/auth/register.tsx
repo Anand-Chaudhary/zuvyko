@@ -18,30 +18,17 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import * as Location from "expo-location";
+import Toast from "react-native-toast-message";
 
 import Field, { ICON_IDLE } from "@/components/auth/Field";
 import DateField from "@/components/auth/DateField";
+import { getAuthErrorMessage } from "@/services/api/auth.api";
+import { useAuthStore } from "@/store/auth.store";
+import type { RegisterRequest } from "@/types/auth.types";
 
 /* ------------------------------------------------------------------ */
 /* Types and helpers                                                   */
 /* ------------------------------------------------------------------ */
-
-type RegisterPayload = {
-  firstName: string;
-  lastName: string;
-  password: string;
-  email: string;
-  phone: string;
-  dateOfBirth: string; // "YYYY-MM-DD"
-  latitude?: number;
-  longitude?: number;
-  address?: {
-    latitude?: number;
-    longitude?: number;
-    formattedAddress?: string;
-    street?: string;
-  };
-};
 
 type LocationStatus = "idle" | "loading" | "granted" | "denied" | "error";
 
@@ -144,8 +131,8 @@ function LocationCard({ status, label, canAskAgain, onRetry }: LocationCardProps
           </Text>
           <Text className="text-sm text-zinc-400">
             {isDenied
-              ? "Turn it on to meet readers nearby. You can still sign up without it."
-              : "Check that location services are on and try again. You can still sign up without it."}
+              ? "Location is required to create an account. Allow access or open settings."
+              : "Location is required to create an account. Check that location services are on and try again."}
           </Text>
         </View>
       </View>
@@ -173,6 +160,12 @@ function LocationCard({ status, label, canAskAgain, onRetry }: LocationCardProps
 
 export default function RegisterPage() {
   const router = useRouter();
+  const registerUser = useAuthStore((state) => state.register);
+  const verifyOtp = useAuthStore((state) => state.verifyOtp);
+  const resendOtp = useAuthStore((state) => state.resendOtp);
+  const pendingVerificationEmail = useAuthStore(
+    (state) => state.pendingVerificationEmail,
+  );
 
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const lastNameRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -182,8 +175,9 @@ export default function RegisterPage() {
 
   const stepAnim = useRef(new Animated.Value(1)).current;
 
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [loading, setLoading] = useState(false);
+  const [resendingOtp, setResendingOtp] = useState(false);
 
   // Step 1
   const [firstName, setFirstName] = useState("");
@@ -197,6 +191,7 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [street, setStreet] = useState("");
   const [agreed, setAgreed] = useState(false);
+  const [otp, setOtp] = useState("");
 
   // Location is collected automatically; the user only types the detailed address
   const [locStatus, setLocStatus] = useState<LocationStatus>("idle");
@@ -279,7 +274,7 @@ export default function RegisterPage() {
 
   /* ------------------------------ Steps ------------------------------ */
 
-  const goToStep = (next: 1 | 2) => {
+  const goToStep = (next: 1 | 2 | 3) => {
     Keyboard.dismiss();
     stepAnim.setValue(0);
     setStep(next);
@@ -292,7 +287,9 @@ export default function RegisterPage() {
   };
 
   const handleBack = () => {
-    if (step === 2) goToStep(1);
+    if (step === 3) {
+      goToStep(2);
+    } else if (step === 2) goToStep(1);
     else router.back();
   };
 
@@ -306,32 +303,121 @@ export default function RegisterPage() {
     touch("email", "password");
     if (errors.email || errors.password || !agreed) return;
 
-    const trimmedStreet = street.trim();
-    const address: NonNullable<RegisterPayload["address"]> = {};
-    if (coords) {
-      address.latitude = coords.latitude;
-      address.longitude = coords.longitude;
+    const normalizedEmail = email.trim().toLowerCase();
+    if (pendingVerificationEmail) {
+      if (normalizedEmail !== pendingVerificationEmail) {
+        Toast.show({
+          type: "error",
+          text1: "Registration already started",
+          text2: `Verify ${pendingVerificationEmail} to continue.`,
+        });
+        return;
+      }
+
+      goToStep(3);
+      return;
     }
+
+    if (!coords) {
+      Toast.show({
+        type: "error",
+        text1: "Location required",
+        text2:
+          locStatus === "loading"
+            ? "Please wait while we find your location."
+            : "Allow location access to create your account.",
+      });
+      return;
+    }
+
+    if (!dob) return;
+
+    const trimmedStreet = street.trim();
+    const address: NonNullable<RegisterRequest["address"]> = {
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+    };
     if (placeLabel) address.formattedAddress = placeLabel;
     if (trimmedStreet) address.street = trimmedStreet;
 
-    const payload: RegisterPayload = {
+    const payload: RegisterRequest = {
       firstName: firstName.trim(),
       lastName: lastName.trim(),
-      email: email.trim().toLowerCase(),
+      email: normalizedEmail,
       password,
       phone: phone.trim(),
-      dateOfBirth: toDateString(dob as Date),
-      ...(coords ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
-      ...(Object.keys(address).length ? { address } : {}),
+      dateOfBirth: toDateString(dob),
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      address,
     };
 
     try {
       setLoading(true);
-      // TODO: send `payload` to the register API
-      void payload;
+      await registerUser(payload);
+      setOtp("");
+      Toast.show({
+        type: "success",
+        text1: "Verification code sent",
+        text2: `Check ${normalizedEmail} for your 6-digit code.`,
+      });
+      goToStep(3);
+    } catch (error) {
+      Toast.show({
+        type: "error",
+        text1: "Registration failed",
+        text2: getAuthErrorMessage(error),
+      });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    if (!/^\d{6}$/.test(otp)) {
+      Toast.show({
+        type: "error",
+        text1: "Invalid verification code",
+        text2: "Enter the 6-digit code sent to your email.",
+      });
+      return;
+    }
+
+    const verificationEmail =
+      pendingVerificationEmail ?? email.trim().toLowerCase();
+
+    try {
+      setLoading(true);
+      await verifyOtp({ email: verificationEmail, otp });
+      router.replace("/(tabs)/home");
+    } catch (error) {
+      Toast.show({
+        type: "error",
+        text1: "Verification failed",
+        text2: getAuthErrorMessage(error),
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    const verificationEmail =
+      pendingVerificationEmail ?? email.trim().toLowerCase();
+
+    try {
+      setResendingOtp(true);
+      const message = await resendOtp(verificationEmail);
+      setOtp("");
+      Toast.show({ type: "success", text1: message });
+    } catch (error) {
+      Toast.show({
+        type: "error",
+        text1: "Could not resend code",
+        text2: getAuthErrorMessage(error),
+      });
+    } finally {
+      setResendingOtp(false);
     }
   };
 
@@ -370,11 +456,16 @@ export default function RegisterPage() {
               <View className="h-1.5 flex-1 rounded-full bg-primary" />
               <View
                 className={`h-1.5 flex-1 rounded-full ${
-                  step === 2 ? "bg-primary" : "bg-zinc-200"
+                  step >= 2 ? "bg-primary" : "bg-zinc-200"
+                }`}
+              />
+              <View
+                className={`h-1.5 flex-1 rounded-full ${
+                  step === 3 ? "bg-primary" : "bg-zinc-200"
                 }`}
               />
             </View>
-            <Text className="text-sm text-zinc-500">Step {step} of 2</Text>
+            <Text className="text-sm text-zinc-500">Step {step} of 3</Text>
           </View>
         </View>
 
@@ -522,7 +613,7 @@ export default function RegisterPage() {
                     </Text>
                   </TouchableOpacity>
                 </>
-              ) : (
+              ) : step === 2 ? (
                 <>
                   <View className="gap-1.5">
                     <Text className="text-3xl font-bold text-secondary">
@@ -679,7 +770,9 @@ export default function RegisterPage() {
                         <ActivityIndicator color={DARK} />
                       ) : (
                         <Text className="text-lg font-semibold text-[#0a1122]">
-                          Create account
+                          {pendingVerificationEmail
+                            ? "Continue to verification"
+                            : "Create account"}
                         </Text>
                       )}
                     </TouchableOpacity>
@@ -690,6 +783,67 @@ export default function RegisterPage() {
                       </Text>
                     )}
                   </View>
+                </>
+              ) : (
+                <>
+                  <View className="gap-1.5">
+                    <Text className="text-3xl font-bold text-secondary">
+                      Verify your email
+                    </Text>
+                    <Text className="text-base text-zinc-400">
+                      Enter the 6-digit code sent to{" "}
+                      {pendingVerificationEmail ?? email.trim().toLowerCase()}.
+                    </Text>
+                  </View>
+
+                  <Field
+                    label="6-digit verification code"
+                    icon="key-outline"
+                    placeholder="000000"
+                    value={otp}
+                    onChangeText={(value) => {
+                      setOtp(value.replace(/\D/g, "").slice(0, 6));
+                    }}
+                    keyboardType="number-pad"
+                    autoComplete="one-time-code"
+                    textContentType="oneTimeCode"
+                    maxLength={6}
+                    returnKeyType="done"
+                    onSubmitEditing={handleVerifyOtp}
+                  />
+
+                  <TouchableOpacity
+                    onPress={handleVerifyOtp}
+                    disabled={loading || otp.length !== 6}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    className={`items-center justify-center rounded-xl bg-secondary py-4 ${
+                      loading || otp.length !== 6 ? "opacity-50" : ""
+                    }`}
+                  >
+                    {loading ? (
+                      <ActivityIndicator color={DARK} />
+                    ) : (
+                      <Text className="text-lg font-semibold text-[#0a1122]">
+                        Verify and continue
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={handleResendOtp}
+                    disabled={resendingOtp || loading}
+                    accessibilityRole="button"
+                    className="items-center py-2"
+                  >
+                    {resendingOtp ? (
+                      <ActivityIndicator color="#ffffff" />
+                    ) : (
+                      <Text className="font-semibold text-secondary">
+                        Resend code
+                      </Text>
+                    )}
+                  </TouchableOpacity>
                 </>
               )}
             </Animated.View>
