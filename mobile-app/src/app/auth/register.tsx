@@ -1,11 +1,701 @@
-import { View, Text } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  ActivityIndicator,
+  Animated,
+  Keyboard,
+  KeyboardAvoidingView,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { ComponentRef, useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import * as Location from "expo-location";
 
-export default function Register() {
-    return(
-        <View className="flex-1 items-center justify-center bg-white dark:bg-black">
-            <Text className="text-xl font-semibold text-gray-900 dark:text-white">
-                Register Page
+import Field, { ICON_IDLE } from "@/components/auth/Field";
+import DateField from "@/components/auth/DateField";
+
+/* ------------------------------------------------------------------ */
+/* Types and helpers                                                   */
+/* ------------------------------------------------------------------ */
+
+type RegisterPayload = {
+  firstName: string;
+  lastName: string;
+  password: string;
+  email: string;
+  phone: string;
+  dateOfBirth: string; // "YYYY-MM-DD"
+  latitude?: number;
+  longitude?: number;
+  address?: {
+    latitude?: number;
+    longitude?: number;
+    formattedAddress?: string;
+    street?: string;
+  };
+};
+
+type LocationStatus = "idle" | "loading" | "granted" | "denied" | "error";
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PASSWORD_MIN_LENGTH = 8;
+const DARK = "#0a1122";
+
+const isValidPhone = (value: string) => {
+  const digits = value.replace(/\D/g, "");
+  return /^[+\d\s()-]+$/.test(value) && digits.length >= 7 && digits.length <= 15;
+};
+
+const hasLetterAndNumber = (value: string) =>
+  /[A-Za-z]/.test(value) && /\d/.test(value);
+
+// Local date as YYYY-MM-DD (toISOString() would shift the day for some timezones)
+const toDateString = (date: Date) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+};
+
+const yearsAgo = (years: number) => {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - years);
+  return d;
+};
+
+/* ------------------------------------------------------------------ */
+/* Small pieces                                                        */
+/* ------------------------------------------------------------------ */
+
+function Rule({ ok, text }: { ok: boolean; text: string }) {
+  return (
+    <View className="flex-row items-center gap-2">
+      <Ionicons
+        name={ok ? "checkmark-circle" : "ellipse-outline"}
+        size={16}
+        color={ok ? "#4ade80" : ICON_IDLE}
+      />
+      <Text className={`text-sm ${ok ? "text-zinc-200" : "text-zinc-500"}`}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+type LocationCardProps = {
+  status: LocationStatus;
+  label: string;
+  canAskAgain: boolean;
+  onRetry: () => void;
+};
+
+function LocationCard({ status, label, canAskAgain, onRetry }: LocationCardProps) {
+  const base = "gap-3 rounded-xl border border-white/10 bg-white/5 p-4";
+
+  if (status === "idle" || status === "loading") {
+    return (
+      <View className={`${base} flex-row items-center`}>
+        <ActivityIndicator color="#ffffff" />
+        <Text className="flex-1 text-base text-zinc-300">
+          Finding your location…
+        </Text>
+      </View>
+    );
+  }
+
+  if (status === "granted") {
+    return (
+      <View className={`${base} flex-row items-center`}>
+        <Ionicons name="location" size={22} color="#4ade80" />
+        <View className="flex-1">
+          <Text className="text-base font-medium text-white">
+            Location found
+          </Text>
+          {label ? (
+            <Text className="text-sm text-zinc-400" numberOfLines={2}>
+              {label}
             </Text>
+          ) : null}
         </View>
-    )
+        <TouchableOpacity onPress={onRetry} hitSlop={10}>
+          <Text className="text-sm font-medium text-secondary">Update</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  const isDenied = status === "denied";
+
+  return (
+    <View className={base}>
+      <View className="flex-row items-start gap-3">
+        <Ionicons name="location-outline" size={22} color={ICON_IDLE} />
+        <View className="flex-1 gap-1">
+          <Text className="text-base font-medium text-white">
+            {isDenied ? "Location is off" : "Couldn't get your location"}
+          </Text>
+          <Text className="text-sm text-zinc-400">
+            {isDenied
+              ? "Turn it on to meet readers nearby. You can still sign up without it."
+              : "Check that location services are on and try again. You can still sign up without it."}
+          </Text>
+        </View>
+      </View>
+
+      <TouchableOpacity
+        onPress={isDenied && !canAskAgain ? () => Linking.openSettings() : onRetry}
+        activeOpacity={0.8}
+        className="items-center rounded-lg border border-white/15 py-2.5"
+      >
+        <Text className="text-sm font-semibold text-white">
+          {isDenied && !canAskAgain
+            ? "Open settings"
+            : isDenied
+              ? "Allow location"
+              : "Try again"}
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Screen                                                              */
+/* ------------------------------------------------------------------ */
+
+export default function RegisterPage() {
+  const router = useRouter();
+
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const lastNameRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const phoneRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const addressRef = useRef<ComponentRef<typeof TextInput>>(null);
+
+  const stepAnim = useRef(new Animated.Value(1)).current;
+
+  const [step, setStep] = useState<1 | 2>(1);
+  const [loading, setLoading] = useState(false);
+
+  // Step 1
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [dob, setDob] = useState<Date | null>(null);
+  const [phone, setPhone] = useState("");
+
+  // Step 2
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [street, setStreet] = useState("");
+  const [agreed, setAgreed] = useState(false);
+
+  // Location is collected automatically; the user only types the detailed address
+  const [locStatus, setLocStatus] = useState<LocationStatus>("idle");
+  const [canAskAgain, setCanAskAgain] = useState(true);
+  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [placeLabel, setPlaceLabel] = useState("");
+
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const touch = (...keys: string[]) =>
+    setTouched((t) => {
+      const next = { ...t };
+      keys.forEach((k) => (next[k] = true));
+      return next;
+    });
+
+  /* ----------------------------- Location ---------------------------- */
+
+  const fetchLocation = useCallback(async () => {
+    setLocStatus("loading");
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      setCanAskAgain(permission.canAskAgain);
+
+      if (permission.status !== "granted") {
+        setLocStatus("denied");
+        return;
+      }
+
+      const position = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const { latitude, longitude } = position.coords;
+
+      let label = "";
+      try {
+        const [place] = await Location.reverseGeocodeAsync({ latitude, longitude });
+        if (place) {
+          // formattedAddress is not in every expo-location version, so fall back to parts
+          const formatted = (place as { formattedAddress?: string | null })
+            .formattedAddress;
+          label =
+            formatted ||
+            [place.district, place.city, place.region, place.country]
+              .filter(Boolean)
+              .join(", ");
+        }
+      } catch {
+        // Reverse geocoding is a nice-to-have; coordinates alone are still useful
+      }
+
+      setCoords({ latitude, longitude });
+      setPlaceLabel(label);
+      setLocStatus("granted");
+    } catch {
+      setLocStatus("error");
+    }
+  }, []);
+
+  // Ask for location the first time the user reaches step 2
+  useEffect(() => {
+    if (step === 2 && locStatus === "idle") fetchLocation();
+  }, [step, locStatus, fetchLocation]);
+
+  /* ---------------------------- Validation --------------------------- */
+
+  const errors: Record<string, string> = {};
+  if (!firstName.trim()) errors.firstName = "Enter your first name";
+  if (!lastName.trim()) errors.lastName = "Enter your last name";
+  if (!dob) errors.dob = "Select your date of birth";
+  if (!phone.trim()) errors.phone = "Enter your phone number";
+  else if (!isValidPhone(phone)) errors.phone = "Enter a valid phone number";
+  if (!email.trim()) errors.email = "Enter your email";
+  else if (!EMAIL_REGEX.test(email.trim()))
+    errors.email = "Enter a valid email address";
+  if (!password) errors.password = "Create a password";
+  else if (password.length < PASSWORD_MIN_LENGTH || !hasLetterAndNumber(password))
+    errors.password = "Password doesn't meet the requirements yet";
+
+  const shown = (key: string) => (touched[key] ? errors[key] : undefined);
+
+  /* ------------------------------ Steps ------------------------------ */
+
+  const goToStep = (next: 1 | 2) => {
+    Keyboard.dismiss();
+    stepAnim.setValue(0);
+    setStep(next);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    Animated.timing(stepAnim, {
+      toValue: 1,
+      duration: 260,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handleBack = () => {
+    if (step === 2) goToStep(1);
+    else router.back();
+  };
+
+  const handleContinue = () => {
+    touch("firstName", "lastName", "dob", "phone");
+    if (errors.firstName || errors.lastName || errors.dob || errors.phone) return;
+    goToStep(2);
+  };
+
+  const handleRegister = async () => {
+    touch("email", "password");
+    if (errors.email || errors.password || !agreed) return;
+
+    const trimmedStreet = street.trim();
+    const address: NonNullable<RegisterPayload["address"]> = {};
+    if (coords) {
+      address.latitude = coords.latitude;
+      address.longitude = coords.longitude;
+    }
+    if (placeLabel) address.formattedAddress = placeLabel;
+    if (trimmedStreet) address.street = trimmedStreet;
+
+    const payload: RegisterPayload = {
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      email: email.trim().toLowerCase(),
+      password,
+      phone: phone.trim(),
+      dateOfBirth: toDateString(dob as Date),
+      ...(coords ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
+      ...(Object.keys(address).length ? { address } : {}),
+    };
+
+    try {
+      setLoading(true);
+      // TODO: send `payload` to the register API
+      void payload;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const openTerms = () => {
+    // TODO: open the Terms & Conditions page
+  };
+  const openPrivacy = () => {
+    // TODO: open the Privacy Policy page
+  };
+
+  const passwordLongEnough = password.length >= PASSWORD_MIN_LENGTH;
+  const passwordMixed = hasLetterAndNumber(password);
+
+  /* ------------------------------ Render ----------------------------- */
+
+  return (
+    <SafeAreaView className="flex-1 bg-white">
+      <KeyboardAvoidingView
+        className="flex-1"
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        {/* Header: back + progress */}
+        <View className="flex-row items-center gap-4 px-6 pb-5 pt-3">
+          <Pressable
+            onPress={handleBack}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            className="h-10 w-10 items-center justify-center rounded-full border border-zinc-200"
+          >
+            <Ionicons name="arrow-back" size={20} color={DARK} />
+          </Pressable>
+
+          <View className="flex-1 gap-2">
+            <View className="flex-row gap-2">
+              <View className="h-1.5 flex-1 rounded-full bg-primary" />
+              <View
+                className={`h-1.5 flex-1 rounded-full ${
+                  step === 2 ? "bg-primary" : "bg-zinc-200"
+                }`}
+              />
+            </View>
+            <Text className="text-sm text-zinc-500">Step {step} of 2</Text>
+          </View>
+        </View>
+
+        {step === 1 ? (
+          <View className="items-center bg-white pb-4">
+            <View className="flex-row items-center gap-2.5">
+              <View className="h-10 w-10 items-center justify-center">
+                <Image
+                  source={require("@/assets/app-assets/favicon.svg")}
+                  contentFit="contain"
+                  style={{ width: "100%", height: "100%" }}
+                />
+              </View>
+              <Text className="text-2xl font-bold text-primary">Zuvyko</Text>
+            </View>
+            <Image
+              source={require("@/assets/app-assets/bookshelf.png")}
+              contentFit="contain"
+              accessibilityLabel="Bookshelf"
+              style={{ width: "64%", height: 160 }}
+            />
+          </View>
+        ) : null}
+
+        {/* Form sheet */}
+        <View className="flex-1 rounded-t-4xl bg-primary">
+          <ScrollView
+            ref={scrollRef}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{
+              padding: 24,
+              paddingTop: step === 1 ? 20 : 28,
+              paddingBottom: 40,
+            }}
+          >
+            <Animated.View
+              style={{
+                gap: 18,
+                opacity: stepAnim,
+                transform: [
+                  {
+                    translateY: stepAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [10, 0],
+                    }),
+                  },
+                ],
+              }}
+            >
+              {step === 1 ? (
+                <>
+                  <View className="gap-1.5">
+                    <Text className="text-3xl font-bold text-secondary">
+                      Let's get you started
+                    </Text>
+                    <Text className="text-base text-zinc-400">
+                      Tell us a little about yourself.
+                    </Text>
+                  </View>
+
+                  <View className="flex-row gap-3">
+                    <View className="flex-1">
+                      <Field
+                        label="First name"
+                        icon="person-outline"
+                        placeholder="First name"
+                        value={firstName}
+                        onChangeText={setFirstName}
+                        onBlur={() => touch("firstName")}
+                        error={shown("firstName")}
+                        autoCapitalize="words"
+                        autoComplete="given-name"
+                        textContentType="givenName"
+                        returnKeyType="next"
+                        onSubmitEditing={() => lastNameRef.current?.focus()}
+                        submitBehavior="submit"
+                      />
+                    </View>
+                    <View className="flex-1">
+                      <Field
+                        label="Last name"
+                        icon="person-outline"
+                        placeholder="Last name"
+                        inputRef={lastNameRef}
+                        value={lastName}
+                        onChangeText={setLastName}
+                        onBlur={() => touch("lastName")}
+                        error={shown("lastName")}
+                        autoCapitalize="words"
+                        autoComplete="family-name"
+                        textContentType="familyName"
+                        returnKeyType="done"
+                      />
+                    </View>
+                  </View>
+
+                  <DateField
+                    label="Date of birth"
+                    placeholder="Select your date of birth"
+                    value={dob}
+                    onChange={(d) => setDob(d)}
+                    onClose={() => touch("dob")}
+                    error={shown("dob")}
+                    initialDate={yearsAgo(18)}
+                    minimumDate={new Date(1900, 0, 1)}
+                    maximumDate={new Date()}
+                  />
+
+                  <Field
+                    label="Phone number"
+                    icon="call-outline"
+                    placeholder="Phone number"
+                    inputRef={phoneRef}
+                    value={phone}
+                    onChangeText={setPhone}
+                    onBlur={() => touch("phone")}
+                    error={shown("phone")}
+                    keyboardType="phone-pad"
+                    autoComplete="tel"
+                    textContentType="telephoneNumber"
+                    returnKeyType="done"
+                  />
+
+                  <TouchableOpacity
+                    onPress={handleContinue}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    className="mt-2 items-center justify-center rounded-xl bg-secondary py-4"
+                  >
+                    <Text className="text-lg font-semibold text-[#0a1122]">
+                      Continue
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    // Assumes the login screen lives at /auth/login
+                    onPress={() => router.replace("/auth/login")}
+                    hitSlop={8}
+                    accessibilityRole="link"
+                  >
+                    <Text className="text-center text-zinc-400">
+                      Already have an account?{" "}
+                      <Text className="font-semibold text-secondary">Log in</Text>
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <>
+                  <View className="gap-1.5">
+                    <Text className="text-3xl font-bold text-secondary">
+                      Almost there, {firstName.trim() || "reader"}
+                    </Text>
+                    <Text className="text-base text-zinc-400">
+                      Set up your account and tell us where you are.
+                    </Text>
+                  </View>
+
+                  <Field
+                    label="Email"
+                    icon="mail-outline"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChangeText={setEmail}
+                    onBlur={() => touch("email")}
+                    error={shown("email")}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    autoComplete="email"
+                    textContentType="emailAddress"
+                    returnKeyType="next"
+                    onSubmitEditing={() => passwordRef.current?.focus()}
+                    submitBehavior="submit"
+                  />
+
+                  <View className="gap-3">
+                    <Field
+                      label="Password"
+                      icon="lock-closed-outline"
+                      placeholder="Create a password"
+                      inputRef={passwordRef}
+                      value={password}
+                      onChangeText={setPassword}
+                      onBlur={() => touch("password")}
+                      error={shown("password")}
+                      secureTextEntry={!showPassword}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      autoComplete="new-password"
+                      textContentType="newPassword"
+                      returnKeyType="next"
+                      onSubmitEditing={() => addressRef.current?.focus()}
+                      submitBehavior="submit"
+                      right={
+                        <Pressable
+                          onPress={() => setShowPassword((s) => !s)}
+                          hitSlop={10}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            showPassword ? "Hide password" : "Show password"
+                          }
+                          className="p-1"
+                        >
+                          <Ionicons
+                            name={showPassword ? "eye-off-outline" : "eye-outline"}
+                            size={22}
+                            color={ICON_IDLE}
+                          />
+                        </Pressable>
+                      }
+                    />
+
+                    {password.length > 0 && (
+                      <View className="gap-1.5">
+                        <Rule
+                          ok={passwordLongEnough}
+                          text={`At least ${PASSWORD_MIN_LENGTH} characters`}
+                        />
+                        <Rule ok={passwordMixed} text="A letter and a number" />
+                      </View>
+                    )}
+                  </View>
+
+                  {/* Location: automatic, with a graceful fallback */}
+                  <View className="gap-2">
+                    <Text className="text-sm font-medium text-zinc-300">
+                      Your area
+                    </Text>
+                    <LocationCard
+                      status={locStatus}
+                      label={placeLabel}
+                      canAskAgain={canAskAgain}
+                      onRetry={fetchLocation}
+                    />
+                  </View>
+
+                  <Field
+                    label="Detailed address"
+                    icon="home-outline"
+                    placeholder="House no., street, landmark"
+                    inputRef={addressRef}
+                    value={street}
+                    onChangeText={setStreet}
+                    hint={
+                      locStatus === "granted"
+                        ? "Optional. Your area is already filled in from your location."
+                        : "Optional. Add your area and street so readers nearby can find you."
+                    }
+                    autoComplete="street-address"
+                    textContentType="streetAddressLine1"
+                    returnKeyType="done"
+                  />
+
+                  {/* Terms consent */}
+                  <View className="flex-row items-start gap-3">
+                    <Pressable
+                      onPress={() => setAgreed((a) => !a)}
+                      hitSlop={10}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: agreed }}
+                      accessibilityLabel="I agree to the Terms and Conditions and Privacy Policy"
+                    >
+                      <Ionicons
+                        name={agreed ? "checkbox" : "square-outline"}
+                        size={24}
+                        color={agreed ? "#ffffff" : ICON_IDLE}
+                      />
+                    </Pressable>
+
+                    <Text className="flex-1 text-sm leading-6 text-zinc-400">
+                      I agree to the{" "}
+                      <Text
+                        onPress={openTerms}
+                        className="font-semibold text-secondary"
+                      >
+                        Terms and Conditions
+                      </Text>{" "}
+                      and the{" "}
+                      <Text
+                        onPress={openPrivacy}
+                        className="font-semibold text-secondary"
+                      >
+                        Privacy Policy
+                      </Text>
+                      .
+                    </Text>
+                  </View>
+
+                  <View className="gap-2">
+                    <TouchableOpacity
+                      onPress={handleRegister}
+                      disabled={!agreed || loading}
+                      activeOpacity={0.85}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: !agreed || loading }}
+                      className={`items-center justify-center rounded-xl bg-secondary py-4 ${
+                        agreed ? "" : "opacity-40"
+                      }`}
+                    >
+                      {loading ? (
+                        <ActivityIndicator color={DARK} />
+                      ) : (
+                        <Text className="text-lg font-semibold text-[#0a1122]">
+                          Create account
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+
+                    {!agreed && (
+                      <Text className="text-center text-sm text-zinc-500">
+                        Accept the terms to create your account.
+                      </Text>
+                    )}
+                  </View>
+                </>
+              )}
+            </Animated.View>
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
 }
