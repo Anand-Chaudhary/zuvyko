@@ -40,3 +40,29 @@ export const uploadBookImage = upload.fields([
   { name: 'image', maxCount: 1 },
   { name: 'coverImage', maxCount: 1 },
 ])
+
+const profileUploadDir = path.join(process.cwd(), 'uploads', 'profiles')
+if (!fs.existsSync(profileUploadDir)) {
+  fs.mkdirSync(profileUploadDir, { recursive: true })
+}
+
+const profileStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    cb(null, profileUploadDir)
+  },
+  filename: (_req, file, cb) => {
+    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`
+    const ext = path.extname(file.originalname).toLowerCase()
+    cb(null, `profile-${uniqueSuffix}${ext}`)
+  },
+})
+
+const profileUpload = multer({
+  storage: profileStorage,
+  fileFilter,
+  limits: {
+    fileSize: 5 * 1024 * 1024,
+  },
+})
+
+export const uploadProfileImage = profileUpload.single('profileImage')

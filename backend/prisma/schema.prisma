@@ -18,6 +18,7 @@ model User {
   email       String    @unique
   password    String
   phone       String?   @unique
+  profileImageUrl String? @map("profile_image_url")
   dateOfBirth DateTime? @map("date_of_birth")
   latitude    Float?
   longitude   Float?

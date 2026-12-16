@@ -6,6 +6,7 @@ import type {
   AuthUser,
   LoginRequest,
   RegisterRequest,
+  UpdateProfileRequest,
   VerifyOtpRequest,
 } from "@/types/auth.types";
 
@@ -13,10 +14,13 @@ type AuthStore = {
   user: AuthUser | null;
   token: string | null;
   pendingVerificationEmail: string | null;
+  restoreSession: () => Promise<boolean>;
   login: (credentials: LoginRequest) => Promise<void>;
   register: (payload: RegisterRequest) => Promise<void>;
   verifyOtp: (payload: VerifyOtpRequest) => Promise<void>;
   resendOtp: (email: string) => Promise<string>;
+  fetchProfile: () => Promise<AuthUser>;
+  updateProfile: (payload: UpdateProfileRequest) => Promise<AuthUser>;
   logout: () => Promise<void>;
 };
 
@@ -24,6 +28,16 @@ export const useAuthStore = create<AuthStore>((set) => ({
   user: null,
   token: null,
   pendingVerificationEmail: null,
+
+  restoreSession: async () => {
+    const token = await useAuth.getToken();
+    if (token) {
+      set({ token });
+    } else {
+      set({ token: null, user: null });
+    }
+    return Boolean(token);
+  },
 
   login: async (credentials) => {
     const result = await authApi.login(credentials);
@@ -51,6 +65,18 @@ export const useAuthStore = create<AuthStore>((set) => ({
   },
 
   resendOtp: (email) => authApi.resendOtp(email),
+
+  fetchProfile: async () => {
+    const user = await authApi.getProfile();
+    set({ user });
+    return user;
+  },
+
+  updateProfile: async (payload) => {
+    const user = await authApi.updateProfile(payload);
+    set({ user });
+    return user;
+  },
 
   logout: async () => {
     try {

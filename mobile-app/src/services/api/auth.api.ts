@@ -5,7 +5,9 @@ import type {
   AuthResponseData,
   AuthUser,
   LoginRequest,
+  ProfileImageUpload,
   RegisterRequest,
+  UpdateProfileRequest,
   VerifyOtpRequest,
 } from "@/types/auth.types";
 import axiosInstance from "../axiosInstance";
@@ -24,6 +26,16 @@ const readMessage = (response: ApiResponse<null>, action: string): string => {
   }
 
   return response.message;
+};
+
+type NativeProfileImage = {
+  uri: string;
+  name: string;
+  type: string;
+};
+
+type NativeFormData = FormData & {
+  append(name: string, value: NativeProfileImage): void;
 };
 
 export const getAuthErrorMessage = (error: unknown): string => {
@@ -91,6 +103,50 @@ const getMe = async (): Promise<AuthUser> => {
   return readData(response.data, "Getting the current user").user;
 };
 
+const updateProfile = async (
+  payload: UpdateProfileRequest,
+): Promise<AuthUser> => {
+  const { profileImage, ...profileData } = payload;
+
+  if (!profileImage) {
+    const response = await axiosInstance.patch<
+      ApiResponse<{ user: AuthUser }>
+    >("/auth/profile", profileData);
+    return readData(response.data, "Updating the profile").user;
+  }
+
+  const formData = new FormData();
+  Object.entries(profileData).forEach(([key, value]) => {
+    if (value !== undefined) {
+      formData.append(key, value ?? "");
+    }
+  });
+
+  if (profileImage.file) {
+    formData.append(
+      "profileImage",
+      profileImage.file,
+      profileImage.name,
+    );
+  } else {
+    (formData as NativeFormData).append("profileImage", {
+      uri: profileImage.uri,
+      name:
+        profileImage.name ??
+        profileImage.uri.split("/").pop() ??
+        "profile-image.jpg",
+      type: profileImage.type ?? "image/jpeg",
+    });
+  }
+
+  const response = await axiosInstance.patch<ApiResponse<{ user: AuthUser }>>(
+    "/auth/profile",
+    formData,
+    { headers: { "Content-Type": "multipart/form-data" } },
+  );
+  return readData(response.data, "Updating the profile").user;
+};
+
 const refreshToken = async (): Promise<AuthResponseData> => {
   const response = await axiosInstance.post<ApiResponse<AuthResponseData>>(
     "/auth/refresh",
@@ -106,5 +162,26 @@ export const authApi = {
   logout,
   getProfile,
   getMe,
+  updateProfile,
   refreshToken,
+};
+
+export const getProfileImageUrl = (
+  imageUrl: string | null | undefined,
+): string | null => {
+  if (!imageUrl) {
+    return null;
+  }
+
+  if (/^(https?:|file:|content:|blob:|data:)/i.test(imageUrl)) {
+    return imageUrl;
+  }
+
+  const apiUrl = axiosInstance.defaults.baseURL?.replace(/\/+$/, "");
+  if (!apiUrl) {
+    return null;
+  }
+
+  const serverUrl = apiUrl.replace(/\/api\/v1$/i, "");
+  return `${serverUrl}${imageUrl.startsWith("/") ? "" : "/"}${imageUrl}`;
 };

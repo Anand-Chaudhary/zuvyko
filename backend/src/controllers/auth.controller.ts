@@ -132,3 +132,22 @@ export async function getProfile(req: Request, res: Response, next: NextFunction
   }
 }
 
+export async function updateProfile(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user?.id) {
+      throw new ApiError(401, 'Unauthorized')
+    }
+
+    const user = await authService.updateProfile(req.user.id, req.body, req.file)
+
+    return res.success({
+      success: true,
+      message: 'Profile updated successfully',
+      status: 200,
+      data: { user },
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+

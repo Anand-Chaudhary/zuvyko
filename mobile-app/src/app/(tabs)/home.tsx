@@ -2,6 +2,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import {
   Alert,
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Pressable,
@@ -18,7 +19,10 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 
-import { getAuthErrorMessage } from "@/services/api/auth.api";
+import {
+  getAuthErrorMessage,
+  getProfileImageUrl,
+} from "@/services/api/auth.api";
 import BookCover from "@/components/books/book-cover";
 import { useBooksStore } from "@/store/books.store";
 import type { Book } from "@/types/books.types";
@@ -48,6 +52,7 @@ const getGreeting = () => {
 
 function Avatar({ size = 44 }: { size?: number }) {
   const user = useAuthStore((state) => state.user);
+  const imageUrl = getProfileImageUrl(user?.profileImageUrl);
   const initials =
     `${user?.firstName[0] ?? ""}${user?.lastName[0] ?? ""}`.toUpperCase() ||
     "R";
@@ -57,7 +62,17 @@ function Avatar({ size = 44 }: { size?: number }) {
       style={{ width: size, height: size, borderRadius: size / 2 }}
       className="items-center justify-center overflow-hidden bg-primary"
     >
-      <Text className="text-base font-semibold text-secondary">{initials}</Text>
+      {imageUrl ? (
+        <Image
+          source={{ uri: imageUrl }}
+          resizeMode="cover"
+          className="h-full w-full"
+        />
+      ) : (
+        <Text className="text-base font-semibold text-secondary">
+          {initials}
+        </Text>
+      )}
     </View>
   );
 }
@@ -169,7 +184,9 @@ function Section({ children }: { children: ReactNode }) {
 export default function HomeScreen() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
+  const token = useAuthStore((state) => state.token);
   const logout = useAuthStore((state) => state.logout);
+  const fetchProfile = useAuthStore((state) => state.fetchProfile);
   const books = useBooksStore((state) => state.books);
   const isLoadingBooks = useBooksStore((state) => state.isLoadingBooks);
   const booksError = useBooksStore((state) => state.error);
@@ -195,6 +212,20 @@ export default function HomeScreen() {
   useEffect(() => {
     void loadBooks();
   }, [loadBooks]);
+
+  useEffect(() => {
+    if (!token || user) {
+      return;
+    }
+
+    fetchProfile().catch((error: unknown) => {
+      Toast.show({
+        type: "error",
+        text1: "Couldn't load your profile",
+        text2: getAuthErrorMessage(error),
+      });
+    });
+  }, [fetchProfile, token, user]);
 
   const search = (
     params: { q?: string; category?: string; exchangeOnly?: boolean } = {},

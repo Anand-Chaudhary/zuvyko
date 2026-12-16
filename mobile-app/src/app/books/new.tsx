@@ -12,29 +12,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import * as ImagePicker from "expo-image-picker";
 import Toast from "react-native-toast-message";
 
 import BookCover from "@/components/books/book-cover";
 import { getAuthErrorMessage } from "@/services/api/auth.api";
+import { pickImageUpload } from "@/services/image-picker";
 import { useBooksStore } from "@/store/books.store";
 import type { BookImageUpload } from "@/types/books.types";
-
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
-const MIME_TYPES_BY_EXTENSION: Record<string, string> = {
-  gif: "image/gif",
-  jpeg: "image/jpeg",
-  jpg: "image/jpeg",
-  png: "image/png",
-  webp: "image/webp",
-};
-const EXTENSIONS_BY_MIME_TYPE: Record<string, string> = {
-  "image/gif": "gif",
-  "image/jpeg": "jpg",
-  "image/jpg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
 
 type BookFieldsProps = {
   label: string;
@@ -85,67 +69,14 @@ export default function NewBookRoute() {
   const pickCoverImage = async () => {
     setIsPickingImage(true);
     try {
-      const permission =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        Toast.show({
-          type: "error",
-          text1: "Photo access is required",
-          text2: "Allow photo access to choose a book cover.",
-        });
-        return;
+      const image = await pickImageUpload();
+      if (image) {
+        setCoverImage(image);
       }
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        allowsEditing: true,
-        aspect: [3, 4],
-        quality: 0.8,
-      });
-      if (result.canceled) {
-        return;
-      }
-
-      const asset = result.assets[0];
-      if (!asset) {
-        throw new Error("No image was selected.");
-      }
-      if (asset.fileSize && asset.fileSize > MAX_IMAGE_SIZE) {
-        Toast.show({
-          type: "error",
-          text1: "Image is too large",
-          text2: "Choose an image smaller than 5 MB.",
-        });
-        return;
-      }
-
-      const extension = asset.uri
-        .split("?")[0]
-        .split(".")
-        .pop()
-        ?.toLowerCase();
-      const mimeType =
-        asset.mimeType?.toLowerCase() ||
-        (extension ? MIME_TYPES_BY_EXTENSION[extension] : undefined);
-      if (!mimeType || !EXTENSIONS_BY_MIME_TYPE[mimeType]) {
-        Toast.show({
-          type: "error",
-          text1: "Unsupported image format",
-          text2: "Choose a JPEG, PNG, WebP, or GIF image.",
-        });
-        return;
-      }
-
-      setCoverImage({
-        uri: asset.uri,
-        name: `book-cover.${EXTENSIONS_BY_MIME_TYPE[mimeType]}`,
-        type: mimeType,
-        file: asset.file,
-      });
     } catch (error) {
       Toast.show({
         type: "error",
-        text1: "Couldn't choose an image",
+        text1: "Couldn't choose a cover image",
         text2: getAuthErrorMessage(error),
       });
     } finally {

@@ -4,6 +4,7 @@ export type AuthUser = {
   lastName: string;
   email: string;
   phone: string | null;
+  profileImageUrl: string | null;
   dateOfBirth: string | null;
   latitude: number | null;
   longitude: number | null;
@@ -41,4 +42,19 @@ export type RegisterRequest = LoginRequest & {
 export type VerifyOtpRequest = {
   email: string;
   otp: string;
+};
+
+export type ProfileImageUpload = {
+  uri: string;
+  name?: string;
+  type?: string;
+  file?: Blob;
+};
+
+export type UpdateProfileRequest = {
+  firstName?: string;
+  lastName?: string;
+  phone?: string | null;
+  address?: string | null;
+  profileImage?: ProfileImageUpload;
 };

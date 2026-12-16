@@ -33,6 +33,7 @@ export interface AuthResponseData {
     lastName: string
     email: string
     phone: string | null
+    profileImageUrl: string | null
     dateOfBirth: Date | null
     latitude: number | null
     longitude: number | null
@@ -158,6 +159,7 @@ export async function register(data: RegisterDTO): Promise<AuthResponseData> {
       lastName: true,
       email: true,
       phone: true,
+      profileImageUrl: true,
       dateOfBirth: true,
       latitude: true,
       longitude: true,
@@ -232,6 +234,7 @@ export async function verifyOtp(email?: string, otp?: string): Promise<AuthRespo
       lastName: true,
       email: true,
       phone: true,
+      profileImageUrl: true,
       dateOfBirth: true,
       latitude: true,
       longitude: true,
@@ -340,6 +343,7 @@ export async function refreshToken(currentToken?: string): Promise<AuthResponseD
       lastName: true,
       email: true,
       phone: true,
+      profileImageUrl: true,
       dateOfBirth: true,
       latitude: true,
       longitude: true,
@@ -367,6 +371,7 @@ export async function getProfile(userId: number) {
       lastName: true,
       email: true,
       phone: true,
+      profileImageUrl: true,
       dateOfBirth: true,
       latitude: true,
       longitude: true,
@@ -382,6 +387,87 @@ export async function getProfile(userId: number) {
   }
 
   return user
+}
+
+export interface UpdateProfileDTO {
+  firstName?: string
+  lastName?: string
+  phone?: string | null
+  address?: string | null
+}
+
+export async function updateProfile(
+  userId: number,
+  data: UpdateProfileDTO,
+  file?: Express.Multer.File,
+) {
+  const updateData: {
+    firstName?: string
+    lastName?: string
+    phone?: string | null
+    address?: string | null
+    profileImageUrl?: string
+  } = {}
+
+  if (data.firstName !== undefined) {
+    if (!data.firstName.trim()) {
+      throw new ApiError(400, 'First name cannot be empty')
+    }
+    updateData.firstName = data.firstName.trim()
+  }
+
+  if (data.lastName !== undefined) {
+    if (!data.lastName.trim()) {
+      throw new ApiError(400, 'Last name cannot be empty')
+    }
+    updateData.lastName = data.lastName.trim()
+  }
+
+  if (data.phone !== undefined) {
+    const phone = data.phone?.trim() || null
+    if (phone) {
+      const existingPhone = await prisma.user.findUnique({
+        where: { phone },
+        select: { id: true },
+      })
+      if (existingPhone && existingPhone.id !== userId) {
+        throw new ApiError(409, 'User with this phone number already exists')
+      }
+    }
+    updateData.phone = phone
+  }
+
+  if (data.address !== undefined) {
+    updateData.address = data.address?.trim() || null
+  }
+
+  if (file?.filename) {
+    updateData.profileImageUrl = `/uploads/profiles/${file.filename}`
+  }
+
+  if (Object.keys(updateData).length === 0) {
+    return getProfile(userId)
+  }
+
+  return prisma.user.update({
+    where: { id: userId },
+    data: updateData,
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      email: true,
+      phone: true,
+      profileImageUrl: true,
+      dateOfBirth: true,
+      latitude: true,
+      longitude: true,
+      address: true,
+      isVerified: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+  })
 }
 
 

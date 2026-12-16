@@ -39,6 +39,7 @@ export async function authMiddleware(req: Request, _res: Response, next: NextFun
         lastName: true,
         email: true,
         phone: true,
+        profileImageUrl: true,
         dateOfBirth: true,
         latitude: true,
         longitude: true,
