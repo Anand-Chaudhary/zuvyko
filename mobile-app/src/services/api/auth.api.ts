@@ -3,6 +3,7 @@ import axios from "axios";
 import type { ApiResponse } from "@/types/apiResponse.types";
 import type {
   AuthResponseData,
+  AuthUser,
   LoginRequest,
   RegisterRequest,
   VerifyOtpRequest,
@@ -76,10 +77,34 @@ const logout = async (): Promise<string> => {
   return readMessage(response.data, "Logout");
 };
 
+const getProfile = async (): Promise<AuthUser> => {
+  const response = await axiosInstance.get<ApiResponse<{ user: AuthUser }>>(
+    "/auth/profile",
+  );
+  return readData(response.data, "Getting the profile").user;
+};
+
+const getMe = async (): Promise<AuthUser> => {
+  const response = await axiosInstance.get<ApiResponse<{ user: AuthUser }>>(
+    "/auth/me",
+  );
+  return readData(response.data, "Getting the current user").user;
+};
+
+const refreshToken = async (): Promise<AuthResponseData> => {
+  const response = await axiosInstance.post<ApiResponse<AuthResponseData>>(
+    "/auth/refresh",
+  );
+  return readData(response.data, "Refreshing the token");
+};
+
 export const authApi = {
   login,
   register,
   verifyOtp,
   resendOtp,
   logout,
+  getProfile,
+  getMe,
+  refreshToken,
 };

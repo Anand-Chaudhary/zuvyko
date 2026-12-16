@@ -1,6 +1,7 @@
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   Alert,
+  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Pressable,
@@ -12,49 +13,16 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { ReactNode, useState } from "react";
+import { ReactNode, useCallback, useEffect, useState } from "react";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 
 import { getAuthErrorMessage } from "@/services/api/auth.api";
+import BookCover from "@/components/books/book-cover";
+import { useBooksStore } from "@/store/books.store";
+import type { Book } from "@/types/books.types";
 import { useAuthStore } from "@/store/auth.store";
-
-/* ------------------------------------------------------------------ */
-/* Placeholder data: replace with your auth state and API responses    */
-/* ------------------------------------------------------------------ */
-
-type Book = {
-  id: string;
-  title: string;
-  author: string;
-  price: number;
-  condition: "Like new" | "Good" | "Fair";
-  exchange: boolean; // can be swapped, not only bought
-  coverColor: string;
-  categories: string[];
-};
-
-// TODO: set to your real currency
-const CURRENCY = "Rs.";
-
-// TODO: fetch from the API
-const TOP_SELLERS: Book[] = [
-  { id: "1", title: "Atomic Habits", author: "James Clear", price: 450, condition: "Good", exchange: true, coverColor: "#fde68a", categories: ["Non-fiction"] },
-  { id: "2", title: "Concepts of Physics", author: "H. C. Verma", price: 600, condition: "Like new", exchange: false, coverColor: "#bfdbfe", categories: ["College books", "School textbooks"] },
-  { id: "3", title: "The Alchemist", author: "Paulo Coelho", price: 250, condition: "Good", exchange: true, coverColor: "#fbcfe8", categories: ["Novels"] },
-  { id: "4", title: "Rich Dad Poor Dad", author: "Robert Kiyosaki", price: 300, condition: "Fair", exchange: true, coverColor: "#bbf7d0", categories: ["Non-fiction"] },
-];
-
-// TODO: fetch from the API
-const RECENT: Book[] = [
-  { id: "5", title: "Sapiens", author: "Yuval Noah Harari", price: 550, condition: "Like new", exchange: true, coverColor: "#ddd6fe", categories: ["Non-fiction"] },
-  { id: "6", title: "Wings of Fire", author: "A. P. J. Abdul Kalam", price: 200, condition: "Good", exchange: true, coverColor: "#fed7aa", categories: ["Non-fiction"] },
-  { id: "7", title: "Organic Chemistry", author: "Morrison & Boyd", price: 700, condition: "Fair", exchange: false, coverColor: "#a5f3fc", categories: ["College books", "Competitive exams", "School textbooks"] },
-  { id: "8", title: "Ikigai", author: "Héctor García", price: 280, condition: "Good", exchange: true, coverColor: "#fecaca", categories: ["Non-fiction"] },
-];
-
-const ALL_BOOKS = [...TOP_SELLERS, ...RECENT];
 
 const CATEGORIES = [
   { label: "School textbooks", icon: "school-outline" },
@@ -118,15 +86,12 @@ function BookCard({ book, onPress }: { book: Book; onPress: () => void }) {
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${book.title} by ${book.author}, ${CURRENCY} ${book.price}`}
-      className="w-40 gap-2"
+      accessibilityLabel={`${book.title} by ${book.author}`}
+      className="w-32 gap-2"
     >
-      <View
-        style={{ backgroundColor: book.coverColor }}
-        className="h-48 items-center justify-center rounded-2xl"
-      >
-        <Ionicons name="book" size={44} color="rgba(10,17,34,0.35)" />
-        {book.exchange && (
+      <View>
+        <BookCover imageUrl={book.imageUrl} style={{ width: 128, height: 160 }} />
+        {book.exchangePreferences && (
           <View className="absolute left-2 top-2 flex-row items-center gap-1 rounded-full bg-primary px-2 py-1">
             <Ionicons name="swap-horizontal" size={12} color="#ffffff" />
             <Text className="text-xs font-medium text-white">Swap</Text>
@@ -141,12 +106,9 @@ function BookCard({ book, onPress }: { book: Book; onPress: () => void }) {
         <Text className="text-sm text-zinc-500" numberOfLines={1}>
           {book.author}
         </Text>
-        <View className="mt-1 flex-row items-center justify-between">
-          <Text className="text-base font-bold text-primary">
-            {CURRENCY} {book.price}
-          </Text>
-          <Text className="text-xs text-zinc-500">{book.condition}</Text>
-        </View>
+        <Text className="mt-1 text-xs text-zinc-500" numberOfLines={1}>
+          {[book.genre, book.condition].filter(Boolean).join(" · ") || "Available"}
+        </Text>
       </View>
     </Pressable>
   );
@@ -163,7 +125,7 @@ function BookRow({
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ paddingHorizontal: 24, gap: 16 }}
+      contentContainerStyle={{ paddingHorizontal: 24, gap: 24 }}
     >
       {books.map((book) => (
         <BookCard key={book.id} book={book} onPress={() => onPressBook(book)} />
@@ -208,11 +170,31 @@ export default function HomeScreen() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
+  const books = useBooksStore((state) => state.books);
+  const isLoadingBooks = useBooksStore((state) => state.isLoadingBooks);
+  const booksError = useBooksStore((state) => state.error);
+  const fetchBooks = useBooksStore((state) => state.fetchBooks);
   const [query, setQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [searchVisible, setSearchVisible] = useState(false);
   const [exchangeOnly, setExchangeOnly] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+
+  const loadBooks = useCallback(async () => {
+    try {
+      await fetchBooks();
+    } catch (error) {
+      Toast.show({
+        type: "error",
+        text1: "Couldn't load books",
+        text2: getAuthErrorMessage(error),
+      });
+    }
+  }, [fetchBooks]);
+
+  useEffect(() => {
+    void loadBooks();
+  }, [loadBooks]);
 
   const search = (
     params: { q?: string; category?: string; exchangeOnly?: boolean } = {},
@@ -224,23 +206,27 @@ export default function HomeScreen() {
   };
 
   const normalizedQuery = query.trim().toLowerCase();
-  const searchResults = ALL_BOOKS.filter((book) => {
+  const normalizedCategory = categoryFilter?.toLowerCase();
+  const searchResults = books.filter((book) => {
     const matchesQuery =
       !normalizedQuery ||
-      `${book.title} ${book.author}`.toLowerCase().includes(normalizedQuery);
+      `${book.title} ${book.author} ${book.description ?? ""} ${book.genre ?? ""}`
+        .toLowerCase()
+        .includes(normalizedQuery);
     const matchesCategory =
-      !categoryFilter || book.categories.includes(categoryFilter);
+      !normalizedCategory ||
+      book.genre?.toLowerCase().includes(normalizedCategory);
     return (
       matchesQuery &&
       matchesCategory &&
-      (!exchangeOnly || book.exchange)
+      (!exchangeOnly || Boolean(book.exchangePreferences))
     );
   });
 
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
-      // TODO: refetch top sellers and recent listings
+      await loadBooks();
     } finally {
       setRefreshing(false);
     }
@@ -272,7 +258,10 @@ export default function HomeScreen() {
 
   const openBook = (book: Book) => {
     setSearchVisible(false);
-    router.push({ pathname: "/book/[id]", params: { id: book.id } });
+    router.push({
+      pathname: "/book/[id]",
+      params: { id: String(book.id) },
+    });
   };
 
   return (
@@ -375,16 +364,29 @@ export default function HomeScreen() {
           </ScrollView>
         </Section>
 
-        {/* Top sellers */}
-        <Section>
-          <SectionHeader title="Top sellers" onSeeAll={() => search()} />
-          <BookRow books={TOP_SELLERS} onPressBook={openBook} />
-        </Section>
-
         {/* Recently listed */}
         <Section>
           <SectionHeader title="Recently listed" onSeeAll={() => search()} />
-          <BookRow books={RECENT} onPressBook={openBook} />
+          {isLoadingBooks && books.length === 0 ? (
+            <ActivityIndicator size="large" color={DARK} />
+          ) : books.length ? (
+            <BookRow books={books.slice(0, 8)} onPressBook={openBook} />
+          ) : (
+            <View className="items-center gap-2 px-6 py-5">
+              <Text className="text-center text-zinc-600">
+                {booksError || "No books are listed yet."}
+              </Text>
+              {booksError ? (
+                <TouchableOpacity
+                  onPress={() => void loadBooks()}
+                  accessibilityRole="button"
+                  className="rounded-lg bg-primary px-4 py-2"
+                >
+                  <Text className="font-semibold text-white">Try again</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          )}
         </Section>
       </ScrollView>
 
@@ -465,8 +467,8 @@ export default function HomeScreen() {
                         {book.author}
                       </Text>
                     </View>
-                    <Text className="font-semibold text-primary">
-                      {CURRENCY} {book.price}
+                    <Text className="text-xs text-zinc-500">
+                      {book.condition || book.genre || book.status}
                     </Text>
                   </Pressable>
                 ))
