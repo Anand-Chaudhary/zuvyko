@@ -3,6 +3,7 @@ import type {
   Book,
   CreateBookRequest,
   GetBooksQuery,
+  UpdateBookRequest,
 } from "@/types/books.types";
 import axiosInstance from "../axiosInstance";
 
@@ -67,6 +68,51 @@ const createBook = async (payload: CreateBookRequest): Promise<Book> => {
   return readData(response.data, "Creating the book").book;
 };
 
+const updateBook = async (
+  id: number,
+  payload: UpdateBookRequest,
+): Promise<Book> => {
+  const { image, ...bookData } = payload;
+
+  if (!image) {
+    const response = await axiosInstance.patch<ApiResponse<{ book: Book }>>(
+      `/books/${id}`,
+      bookData,
+    );
+    return readData(response.data, "Updating the book").book;
+  }
+
+  const formData = new FormData();
+  Object.entries(bookData).forEach(([key, value]) => {
+    if (value !== undefined) {
+      formData.append(key, value);
+    }
+  });
+  if (image.file) {
+    formData.append("image", image.file, image.name);
+  } else {
+    (formData as NativeFormData).append("image", {
+      uri: image.uri,
+      name: image.name ?? image.uri.split("/").pop() ?? "book-image.jpg",
+      type: image.type ?? "image/jpeg",
+    });
+  }
+
+  const response = await axiosInstance.patch<ApiResponse<{ book: Book }>>(
+    `/books/${id}`,
+    formData,
+    { headers: { "Content-Type": "multipart/form-data" } },
+  );
+  return readData(response.data, "Updating the book").book;
+};
+
+const deleteBook = async (id: number): Promise<Book> => {
+  const response = await axiosInstance.delete<ApiResponse<{ book: Book }>>(
+    `/books/${id}`,
+  );
+  return readData(response.data, "Deleting the book").book;
+};
+
 const getMyBooks = async (): Promise<Book[]> => {
   const response = await axiosInstance.get<ApiResponse<{ books: Book[] }>>(
     "/books/my-books",
@@ -84,6 +130,8 @@ const getBookById = async (id: number): Promise<Book> => {
 export const booksApi = {
   getBooks,
   createBook,
+  updateBook,
+  deleteBook,
   getMyBooks,
   getBookById,
 };

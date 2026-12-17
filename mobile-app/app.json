@@ -42,7 +42,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Zuvyko to select a book cover image."
+          "photosPermission": "Allow Zuvyko to select a book cover image.",
+          "cameraPermission": "Allow Zuvyko to take a photo of a book cover."
         }
       ]
     ],

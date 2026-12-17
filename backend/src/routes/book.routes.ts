@@ -8,6 +8,8 @@ const router = Router()
 router.get('/', bookController.getAllBooks)
 router.post('/', authMiddleware, uploadBookImage, bookController.createBook)
 router.get('/my-books', authMiddleware, bookController.getMyBooks)
+router.patch('/:id', authMiddleware, uploadBookImage, bookController.updateBook)
+router.delete('/:id', authMiddleware, bookController.deleteBook)
 router.get('/:id', bookController.getBookById)
 
 export default router

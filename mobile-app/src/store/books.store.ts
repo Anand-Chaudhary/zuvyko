@@ -5,6 +5,7 @@ import type {
   Book,
   CreateBookRequest,
   GetBooksQuery,
+  UpdateBookRequest,
 } from "@/types/books.types";
 
 type BooksStore = {
@@ -15,11 +16,15 @@ type BooksStore = {
   isLoadingMyBooks: boolean;
   isLoadingBook: boolean;
   isCreatingBook: boolean;
+  isUpdatingBook: boolean;
+  isDeletingBook: boolean;
   error: string | null;
   fetchBooks: (query?: GetBooksQuery) => Promise<Book[]>;
   fetchMyBooks: () => Promise<Book[]>;
   fetchBookById: (id: number) => Promise<Book>;
   createBook: (payload: CreateBookRequest) => Promise<Book>;
+  updateBook: (id: number, payload: UpdateBookRequest) => Promise<Book>;
+  deleteBook: (id: number) => Promise<void>;
   clearError: () => void;
 };
 
@@ -34,6 +39,8 @@ export const useBooksStore = create<BooksStore>((set) => ({
   isLoadingMyBooks: false,
   isLoadingBook: false,
   isCreatingBook: false,
+  isUpdatingBook: false,
+  isDeletingBook: false,
   error: null,
 
   fetchBooks: async (query) => {
@@ -93,6 +100,41 @@ export const useBooksStore = create<BooksStore>((set) => ({
       throw error;
     } finally {
       set({ isCreatingBook: false });
+    }
+  },
+
+  updateBook: async (id, payload) => {
+    set({ isUpdatingBook: true, error: null });
+    try {
+      const book = await booksApi.updateBook(id, payload);
+      set((state) => ({
+        books: state.books.map((item) => (item.id === id ? book : item)),
+        myBooks: state.myBooks.map((item) => (item.id === id ? book : item)),
+        selectedBook: state.selectedBook?.id === id ? book : state.selectedBook,
+      }));
+      return book;
+    } catch (error) {
+      set({ error: getErrorMessage(error) });
+      throw error;
+    } finally {
+      set({ isUpdatingBook: false });
+    }
+  },
+
+  deleteBook: async (id) => {
+    set({ isDeletingBook: true, error: null });
+    try {
+      await booksApi.deleteBook(id);
+      set((state) => ({
+        books: state.books.filter((item) => item.id !== id),
+        myBooks: state.myBooks.filter((item) => item.id !== id),
+        selectedBook: state.selectedBook?.id === id ? null : state.selectedBook,
+      }));
+    } catch (error) {
+      set({ error: getErrorMessage(error) });
+      throw error;
+    } finally {
+      set({ isDeletingBook: false });
     }
   },
 

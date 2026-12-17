@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -11,14 +11,19 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import Toast from "react-native-toast-message";
 
 import BookCover from "@/components/books/book-cover";
 import { getAuthErrorMessage } from "@/services/api/auth.api";
-import { pickImageUpload } from "@/services/image-picker";
+import {
+  captureImageUpload,
+  pickImageUpload,
+} from "@/services/image-picker";
 import { useBooksStore } from "@/store/books.store";
 import type { BookImageUpload } from "@/types/books.types";
+
+type ImageSource = "camera" | "library";
 
 type BookFieldsProps = {
   label: string;
@@ -55,8 +60,16 @@ function BookField({
 
 export default function NewBookRoute() {
   const router = useRouter();
+  const { id: rawId } = useLocalSearchParams<{ id?: string }>();
+  const bookId = Number(rawId);
+  const isEditing = rawId !== undefined;
+  const invalidBookId = isEditing && (!Number.isInteger(bookId) || bookId <= 0);
   const createBook = useBooksStore((state) => state.createBook);
+  const updateBook = useBooksStore((state) => state.updateBook);
+  const fetchBookById = useBooksStore((state) => state.fetchBookById);
   const isCreatingBook = useBooksStore((state) => state.isCreatingBook);
+  const isUpdatingBook = useBooksStore((state) => state.isUpdatingBook);
+  const isLoadingBook = useBooksStore((state) => state.isLoadingBook);
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
   const [genre, setGenre] = useState("");
@@ -64,23 +77,75 @@ export default function NewBookRoute() {
   const [description, setDescription] = useState("");
   const [exchangePreferences, setExchangePreferences] = useState("");
   const [coverImage, setCoverImage] = useState<BookImageUpload | null>(null);
-  const [isPickingImage, setIsPickingImage] = useState(false);
+  const [existingImageUrl, setExistingImageUrl] = useState<string | null>(null);
+  const [removeCoverImage, setRemoveCoverImage] = useState(false);
+  const [imageSource, setImageSource] = useState<ImageSource | null>(null);
+  const [editLoadError, setEditLoadError] = useState<{
+    id: number;
+    message: string;
+  } | null>(null);
+  const isSubmitting = isCreatingBook || isUpdatingBook;
+  const editError = invalidBookId
+    ? "Invalid book ID."
+    : editLoadError?.id === bookId
+      ? editLoadError.message
+      : null;
 
-  const pickCoverImage = async () => {
-    setIsPickingImage(true);
+  useEffect(() => {
+    if (!isEditing || invalidBookId) {
+      return;
+    }
+
+    let active = true;
+    void fetchBookById(bookId)
+      .then((book) => {
+        if (!active) {
+          return;
+        }
+        setTitle(book.title);
+        setAuthor(book.author);
+        setGenre(book.genre ?? "");
+        setCondition(book.condition ?? "");
+        setDescription(book.description ?? "");
+        setExchangePreferences(book.exchangePreferences ?? "");
+        setExistingImageUrl(book.imageUrl);
+        setCoverImage(null);
+        setRemoveCoverImage(false);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setEditLoadError({ id: bookId, message: getAuthErrorMessage(error) });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [bookId, fetchBookById, invalidBookId, isEditing]);
+
+  const chooseCoverImage = async (
+    source: ImageSource,
+    getImage: () => Promise<BookImageUpload | null>,
+  ) => {
+    setImageSource(source);
     try {
-      const image = await pickImageUpload();
+      const image = await getImage();
       if (image) {
         setCoverImage(image);
+        setExistingImageUrl(null);
+        setRemoveCoverImage(false);
       }
     } catch (error) {
       Toast.show({
         type: "error",
-        text1: "Couldn't choose a cover image",
+        text1:
+          source === "camera"
+            ? "Couldn't take a cover photo"
+            : "Couldn't choose a cover image",
         text2: getAuthErrorMessage(error),
       });
     } finally {
-      setIsPickingImage(false);
+      setImageSource(null);
     }
   };
 
@@ -94,16 +159,32 @@ export default function NewBookRoute() {
     }
 
     try {
-      const book = await createBook({
+      const fields = {
         title: title.trim(),
         author: author.trim(),
-        genre: genre.trim() || undefined,
-        condition: condition.trim() || undefined,
-        description: description.trim() || undefined,
-        exchangePreferences: exchangePreferences.trim() || undefined,
-        image: coverImage ?? undefined,
+      };
+      const book = isEditing
+        ? await updateBook(bookId, {
+            ...fields,
+            genre: genre.trim(),
+            condition: condition.trim(),
+            description: description.trim(),
+            exchangePreferences: exchangePreferences.trim(),
+            image: coverImage ?? undefined,
+            ...(removeCoverImage ? { imageUrl: "" } : {}),
+          })
+        : await createBook({
+            ...fields,
+            genre: genre.trim() || undefined,
+            condition: condition.trim() || undefined,
+            description: description.trim() || undefined,
+            exchangePreferences: exchangePreferences.trim() || undefined,
+            image: coverImage ?? undefined,
+          });
+      Toast.show({
+        type: "success",
+        text1: isEditing ? "Book listing updated" : "Your book is now listed",
       });
-      Toast.show({ type: "success", text1: "Your book is now listed" });
       router.replace({
         pathname: "/book/[id]",
         params: { id: String(book.id) },
@@ -111,7 +192,7 @@ export default function NewBookRoute() {
     } catch (error) {
       Toast.show({
         type: "error",
-        text1: "Couldn't list the book",
+        text1: isEditing ? "Couldn't update the book" : "Couldn't list the book",
         text2: getAuthErrorMessage(error),
       });
     }
@@ -128,13 +209,31 @@ export default function NewBookRoute() {
         >
           <Ionicons name="arrow-back" size={20} color="#0a1122" />
         </Pressable>
-        <Text className="text-xl font-bold text-primary">List a book</Text>
+        <Text className="text-xl font-bold text-primary">
+          {isEditing ? "Edit book listing" : "List a book"}
+        </Text>
       </View>
 
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      {isEditing && editError ? (
+        <View className="flex-1 items-center justify-center gap-3 px-8">
+          <Text className="text-center text-zinc-600">{editError}</Text>
+          <Pressable
+            onPress={() => router.back()}
+            accessibilityRole="button"
+            className="rounded-xl bg-primary px-5 py-3"
+          >
+            <Text className="font-semibold text-white">Go back</Text>
+          </Pressable>
+        </View>
+      ) : isEditing && (isLoadingBook || !title) ? (
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" color="#0a1122" />
+        </View>
+      ) : (
+        <KeyboardAvoidingView
+          className="flex-1"
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
         <ScrollView
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ padding: 20, paddingBottom: 36, gap: 18 }}
@@ -187,39 +286,71 @@ export default function NewBookRoute() {
             </Text>
             <View className="flex-row items-center gap-4 rounded-xl border border-zinc-200 bg-white p-3">
               <BookCover
-                imageUrl={coverImage?.uri}
+                imageUrl={coverImage?.uri ?? existingImageUrl}
                 style={{ width: 92, height: 124 }}
               />
               <View className="flex-1 items-start gap-2">
-                <Pressable
-                  onPress={() => void pickCoverImage()}
-                  disabled={isPickingImage || isCreatingBook}
-                  accessibilityRole="button"
-                  className="flex-row items-center gap-2 rounded-lg bg-zinc-100 px-3 py-2.5"
-                >
-                  {isPickingImage ? (
-                    <ActivityIndicator size="small" color="#0a1122" />
-                  ) : (
-                    <Ionicons
-                      name="image-outline"
-                      size={18}
-                      color="#0a1122"
-                    />
-                  )}
-                  <Text className="font-semibold text-primary">
-                    {isPickingImage
-                      ? "Opening photos..."
-                      : coverImage
-                        ? "Choose another"
-                        : "Choose photo"}
-                  </Text>
-                </Pressable>
+                <View className="flex-row flex-wrap gap-2">
+                  <Pressable
+                    onPress={() =>
+                      void chooseCoverImage("camera", captureImageUpload)
+                    }
+                    disabled={imageSource !== null || isSubmitting}
+                    accessibilityRole="button"
+                    className="flex-row items-center gap-2 rounded-lg bg-zinc-100 px-3 py-2.5"
+                  >
+                    {imageSource === "camera" ? (
+                      <ActivityIndicator size="small" color="#0a1122" />
+                    ) : (
+                      <Ionicons
+                        name="camera-outline"
+                        size={18}
+                        color="#0a1122"
+                      />
+                    )}
+                    <Text className="font-semibold text-primary">
+                      {imageSource === "camera"
+                        ? "Opening camera..."
+                        : "Take photo"}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() =>
+                      void chooseCoverImage("library", pickImageUpload)
+                    }
+                    disabled={imageSource !== null || isSubmitting}
+                    accessibilityRole="button"
+                    className="flex-row items-center gap-2 rounded-lg bg-zinc-100 px-3 py-2.5"
+                  >
+                    {imageSource === "library" ? (
+                      <ActivityIndicator size="small" color="#0a1122" />
+                    ) : (
+                      <Ionicons
+                        name="image-outline"
+                        size={18}
+                        color="#0a1122"
+                      />
+                    )}
+                    <Text className="font-semibold text-primary">
+                      {imageSource === "library"
+                        ? "Opening photos..."
+                        : coverImage
+                          ? "Choose another"
+                          : "Choose photo"}
+                    </Text>
+                  </Pressable>
+                </View>
                 <Text className="text-xs leading-4 text-zinc-500">
                   JPEG, PNG, WebP, or GIF · up to 5 MB
                 </Text>
-                {coverImage ? (
+                {coverImage || existingImageUrl ? (
                   <Pressable
-                    onPress={() => setCoverImage(null)}
+                    onPress={() => {
+                      setCoverImage(null);
+                      setExistingImageUrl(null);
+                      setRemoveCoverImage(true);
+                    }}
+                    disabled={imageSource !== null || isSubmitting}
                     accessibilityRole="button"
                     className="flex-row items-center gap-1"
                   >
@@ -239,23 +370,34 @@ export default function NewBookRoute() {
 
           <Pressable
             onPress={() => void handleSubmit()}
-            disabled={isCreatingBook}
+            disabled={isSubmitting}
             accessibilityRole="button"
             className={`mt-2 min-h-14 flex-row items-center justify-center gap-2 rounded-xl bg-primary px-5 ${
-              isCreatingBook ? "opacity-60" : ""
+              isSubmitting ? "opacity-60" : ""
             }`}
           >
-            {isCreatingBook ? (
+            {isSubmitting ? (
               <ActivityIndicator color="#ffffff" />
             ) : (
-              <Ionicons name="add-circle-outline" size={20} color="#ffffff" />
+              <Ionicons
+                name={isEditing ? "save-outline" : "add-circle-outline"}
+                size={20}
+                color="#ffffff"
+              />
             )}
             <Text className="text-base font-semibold text-white">
-              {isCreatingBook ? "Listing book..." : "List this book"}
+              {isSubmitting
+                ? isEditing
+                  ? "Saving changes..."
+                  : "Listing book..."
+                : isEditing
+                  ? "Save changes"
+                  : "List this book"}
             </Text>
           </Pressable>
         </ScrollView>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      )}
     </SafeAreaView>
   );
 }

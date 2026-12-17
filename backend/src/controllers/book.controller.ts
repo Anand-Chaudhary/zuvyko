@@ -93,3 +93,51 @@ export async function getBookById(req: Request, res: Response, next: NextFunctio
     next(error)
   }
 }
+
+export async function updateBook(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user?.id) {
+      throw new ApiError(401, 'Unauthorized')
+    }
+
+    const id = Number(req.params.id)
+    if (isNaN(id) || id <= 0) {
+      throw new ApiError(400, 'Invalid book ID')
+    }
+
+    const book = await bookService.updateBook(id, req.user.id, req.body, extractFile(req))
+
+    return res.success({
+      success: true,
+      message: 'Book updated successfully',
+      status: 200,
+      data: { book },
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
+export async function deleteBook(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user?.id) {
+      throw new ApiError(401, 'Unauthorized')
+    }
+
+    const id = Number(req.params.id)
+    if (isNaN(id) || id <= 0) {
+      throw new ApiError(400, 'Invalid book ID')
+    }
+
+    const book = await bookService.deleteBook(id, req.user.id)
+
+    return res.success({
+      success: true,
+      message: 'Book deleted successfully',
+      status: 200,
+      data: { book },
+    })
+  } catch (error) {
+    next(error)
+  }
+}

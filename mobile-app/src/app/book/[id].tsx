@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect } from "react";
 import {
+  Alert,
   ActivityIndicator,
   Pressable,
   RefreshControl,
@@ -15,6 +16,7 @@ import Toast from "react-native-toast-message";
 import BookCover from "@/components/books/book-cover";
 import { getAuthErrorMessage } from "@/services/api/auth.api";
 import { useBooksStore } from "@/store/books.store";
+import { useAuthStore } from "@/store/auth.store";
 
 export default function BookDetailsRoute() {
   const router = useRouter();
@@ -23,8 +25,12 @@ export default function BookDetailsRoute() {
   const invalidId = !Number.isInteger(id) || id <= 0;
   const book = useBooksStore((state) => state.selectedBook);
   const isLoading = useBooksStore((state) => state.isLoadingBook);
+  const isUpdatingBook = useBooksStore((state) => state.isUpdatingBook);
+  const isDeletingBook = useBooksStore((state) => state.isDeletingBook);
   const error = useBooksStore((state) => state.error);
   const fetchBookById = useBooksStore((state) => state.fetchBookById);
+  const deleteBook = useBooksStore((state) => state.deleteBook);
+  const userId = useAuthStore((state) => state.user?.id);
 
   const loadBook = useCallback(async () => {
     if (invalidId) {
@@ -47,6 +53,36 @@ export default function BookDetailsRoute() {
   }, [loadBook]);
 
   const currentBook = book?.id === id ? book : null;
+  const isOwner = currentBook?.userId === userId;
+
+  const confirmDelete = () => {
+    Alert.alert(
+      "Delete this book?",
+      "This will permanently remove your listing.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              try {
+                await deleteBook(id);
+                Toast.show({ type: "success", text1: "Book deleted" });
+                router.replace("/books/mine");
+              } catch (deleteError) {
+                Toast.show({
+                  type: "error",
+                  text1: "Couldn't delete the book",
+                  text2: getAuthErrorMessage(deleteError),
+                });
+              }
+            })();
+          },
+        },
+      ],
+    );
+  };
 
   return (
     <SafeAreaView className="flex-1 bg-zinc-50" edges={["top"]}>
@@ -113,6 +149,40 @@ export default function BookDetailsRoute() {
               label={currentBook.status.replaceAll("_", " ")}
             />
           </View>
+
+          {isOwner ? (
+            <View className="flex-row gap-3">
+              <Pressable
+                onPress={() =>
+                  router.push({
+                    pathname: "/books/new",
+                    params: { id: String(currentBook.id) },
+                  })
+                }
+                disabled={isUpdatingBook || isDeletingBook}
+                accessibilityRole="button"
+                className="min-h-12 flex-1 flex-row items-center justify-center gap-2 rounded-xl bg-primary px-4"
+              >
+                <Ionicons name="create-outline" size={18} color="#ffffff" />
+                <Text className="font-semibold text-white">Edit listing</Text>
+              </Pressable>
+              <Pressable
+                onPress={confirmDelete}
+                disabled={isUpdatingBook || isDeletingBook}
+                accessibilityRole="button"
+                className="min-h-12 flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4"
+              >
+                {isDeletingBook ? (
+                  <ActivityIndicator size="small" color="#dc2626" />
+                ) : (
+                  <Ionicons name="trash-outline" size={18} color="#dc2626" />
+                )}
+                <Text className="font-semibold text-red-600">
+                  {isDeletingBook ? "Deleting..." : "Delete"}
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
 
           {currentBook.description ? (
             <DetailSection title="About this book">

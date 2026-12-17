@@ -23,18 +23,9 @@ const EXTENSIONS_BY_MIME_TYPE: Record<string, string> = {
   "image/webp": "webp",
 };
 
-export async function pickImageUpload(): Promise<PickedImageUpload | null> {
-  const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!permission.granted) {
-    throw new Error("Allow photo access to choose an image.");
-  }
-
-  const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ["images"],
-    allowsEditing: true,
-    aspect: [3, 4],
-    quality: 0.8,
-  });
+function toImageUpload(
+  result: ImagePicker.ImagePickerResult,
+): PickedImageUpload | null {
   if (result.canceled) {
     return null;
   }
@@ -65,4 +56,34 @@ export async function pickImageUpload(): Promise<PickedImageUpload | null> {
     type: mimeType,
     file: asset.file,
   };
+}
+
+export async function pickImageUpload(): Promise<PickedImageUpload | null> {
+  const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!permission.granted) {
+    throw new Error("Allow photo access to choose an image.");
+  }
+
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ["images"],
+    allowsEditing: true,
+    aspect: [3, 4],
+    quality: 0.8,
+  });
+  return toImageUpload(result);
+}
+
+export async function captureImageUpload(): Promise<PickedImageUpload | null> {
+  const permission = await ImagePicker.requestCameraPermissionsAsync();
+  if (!permission.granted) {
+    throw new Error("Allow camera access to take a photo.");
+  }
+
+  const result = await ImagePicker.launchCameraAsync({
+    mediaTypes: ["images"],
+    allowsEditing: true,
+    aspect: [3, 4],
+    quality: 0.8,
+  });
+  return toImageUpload(result);
 }

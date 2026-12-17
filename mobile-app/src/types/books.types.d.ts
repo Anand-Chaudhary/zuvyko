@@ -43,6 +43,12 @@ export type CreateBookRequest = {
   image?: BookImageUpload;
 };
 
+export type UpdateBookRequest = Partial<
+  Omit<CreateBookRequest, "image">
+> & {
+  image?: BookImageUpload;
+};
+
 export type GetBooksQuery = {
   search?: string;
   genre?: string;
