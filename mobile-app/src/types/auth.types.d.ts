@@ -58,3 +58,9 @@ export type UpdateProfileRequest = {
   address?: string | null;
   profileImage?: ProfileImageUpload;
 };
+
+export type UpdateLocationRequest = {
+  latitude: number;
+  longitude: number;
+  address?: string | null;
+};

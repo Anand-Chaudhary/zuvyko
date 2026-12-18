@@ -124,6 +124,11 @@ function BookCard({ book, onPress }: { book: Book; onPress: () => void }) {
         <Text className="mt-1 text-xs text-zinc-500" numberOfLines={1}>
           {[book.genre, book.condition].filter(Boolean).join(" · ") || "Available"}
         </Text>
+        {book.distanceKm !== undefined ? (
+          <Text className="text-xs font-medium text-zinc-400">
+            {book.distanceKm} km away
+          </Text>
+        ) : null}
       </View>
     </Pressable>
   );
@@ -196,10 +201,11 @@ export default function HomeScreen() {
   const [searchVisible, setSearchVisible] = useState(false);
   const [exchangeOnly, setExchangeOnly] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+  const [radius, setRadius] = useState(5);
 
   const loadBooks = useCallback(async () => {
     try {
-      await fetchBooks();
+      await fetchBooks({ radius });
     } catch (error) {
       Toast.show({
         type: "error",
@@ -207,7 +213,7 @@ export default function HomeScreen() {
         text2: getAuthErrorMessage(error),
       });
     }
-  }, [fetchBooks]);
+  }, [fetchBooks, radius]);
 
   useEffect(() => {
     void loadBooks();
@@ -230,10 +236,16 @@ export default function HomeScreen() {
   const search = (
     params: { q?: string; category?: string; exchangeOnly?: boolean } = {},
   ) => {
-    setQuery(params.q ?? "");
+    const nextQuery = params.q ?? "";
+    setQuery(nextQuery);
     setExchangeOnly(Boolean(params.exchangeOnly));
     setCategoryFilter(params.category ?? null);
     setSearchVisible(true);
+    void fetchBooks({
+      q: nextQuery || undefined,
+      genre: params.category || undefined,
+      radius,
+    }).catch(() => undefined);
   };
 
   const normalizedQuery = query.trim().toLowerCase();
@@ -370,6 +382,30 @@ export default function HomeScreen() {
           <QuickAction icon="library-outline" label="My books" onPress={() => router.push("/books/mine")} />
         </View>
 
+        <View className="mx-6 flex-row items-center justify-between">
+          <Text className="text-sm font-semibold text-primary">Nearby radius</Text>
+          <View className="flex-row gap-2">
+            {[5, 10, 25].map((option) => (
+              <TouchableOpacity
+                key={option}
+                onPress={() => setRadius(option)}
+                accessibilityRole="button"
+                className={`rounded-full px-3 py-2 ${
+                  radius === option ? "bg-primary" : "border border-zinc-200 bg-white"
+                }`}
+              >
+                <Text
+                  className={`text-sm font-semibold ${
+                    radius === option ? "text-white" : "text-primary"
+                  }`}
+                >
+                  {option} km
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
         {/* Categories */}
         <Section>
           <SectionHeader title="Browse by category" />
@@ -405,7 +441,9 @@ export default function HomeScreen() {
           ) : (
             <View className="items-center gap-2 px-6 py-5">
               <Text className="text-center text-zinc-600">
-                {booksError || "No books are listed yet."}
+                {booksError?.includes("location")
+                  ? "Set your location to discover nearby books."
+                  : booksError || "No books are nearby within this radius."}
               </Text>
               {booksError ? (
                 <TouchableOpacity

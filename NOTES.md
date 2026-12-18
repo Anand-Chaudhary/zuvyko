@@ -28,6 +28,13 @@
 - Migration commands run from `backend/`: `npm run prisma:migrate -- --name <name>` and `npm run prisma:generate`.
 - Migration changes should be verified against a copy of data before deployment.
 
+## Nearby discovery
+
+- `PATCH /api/v1/me/location` saves a user's latitude, longitude, and optional address.
+- `GET /api/v1/books/nearby` requires authentication and the user's saved location. It accepts `radius`, `q`, `genre`, `cursor`, and `limit`.
+- Nearby results use a latitude/longitude bounding-box prefilter and MySQL `ST_Distance_Sphere`, with distances rounded to 0.5 km.
+- Public book-owner selects expose only user ID, first name, and last name. Coordinates, address, phone, and email are not returned for other users.
+
 ## Test and lint setup
 
 - Backend tests use Node's built-in test runner through `tsx`: `npm test`.

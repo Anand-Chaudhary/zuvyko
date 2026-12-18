@@ -30,6 +30,7 @@ export type Book = {
   createdAt: string;
   updatedAt: string;
   user?: BookUser;
+  distanceKm?: number;
 };
 
 export type CreateBookRequest = {
@@ -51,7 +52,11 @@ export type UpdateBookRequest = Partial<
 
 export type GetBooksQuery = {
   search?: string;
+  q?: string;
   genre?: string;
   condition?: string;
   status?: string;
+  radius?: number;
+  cursor?: number;
+  limit?: number;
 };

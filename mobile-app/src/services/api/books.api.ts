@@ -27,7 +27,7 @@ const readData = <T>(response: ApiResponse<T>, action: string): T => {
 
 const getBooks = async (query?: GetBooksQuery): Promise<Book[]> => {
   const response = await axiosInstance.get<ApiResponse<{ books: Book[] }>>(
-    "/books",
+    "/books/nearby",
     { params: query },
   );
   return readData(response.data, "Getting books").books;

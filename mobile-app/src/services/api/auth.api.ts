@@ -7,6 +7,7 @@ import type {
   LoginRequest,
   ProfileImageUpload,
   RegisterRequest,
+  UpdateLocationRequest,
   UpdateProfileRequest,
   VerifyOtpRequest,
 } from "@/types/auth.types";
@@ -147,6 +148,16 @@ const updateProfile = async (
   return readData(response.data, "Updating the profile").user;
 };
 
+const updateLocation = async (
+  payload: UpdateLocationRequest,
+): Promise<AuthUser> => {
+  const response = await axiosInstance.patch<ApiResponse<{ user: AuthUser }>>(
+    "/me/location",
+    payload,
+  );
+  return readData(response.data, "Updating the location").user;
+};
+
 const refreshToken = async (): Promise<AuthResponseData> => {
   const response = await axiosInstance.post<ApiResponse<AuthResponseData>>(
     "/auth/refresh",
@@ -163,6 +174,7 @@ export const authApi = {
   getProfile,
   getMe,
   updateProfile,
+  updateLocation,
   refreshToken,
 };
 

@@ -30,6 +30,7 @@ model User {
   otps        Otp[]
   books       Book[]
 
+  @@index([latitude, longitude])
   @@map("users")
 }
 
@@ -64,6 +65,7 @@ model Book {
   user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([status])
   @@map("books")
 }
 

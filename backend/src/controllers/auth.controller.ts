@@ -151,3 +151,22 @@ export async function updateProfile(req: Request, res: Response, next: NextFunct
   }
 }
 
+export async function updateLocation(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user?.id) {
+      throw new ApiError(401, 'Unauthorized')
+    }
+
+    const user = await authService.updateLocation(req.user.id, req.body)
+
+    return res.success({
+      success: true,
+      message: 'Location updated successfully',
+      status: 200,
+      data: { user },
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+

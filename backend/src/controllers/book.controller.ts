@@ -35,6 +35,24 @@ export async function getAllBooks(req: Request, res: Response, next: NextFunctio
   }
 }
 
+export async function getNearbyBooks(req: Request, res: Response, next: NextFunction) {
+  try {
+    if (!req.user?.id) {
+      throw new ApiError(401, 'Unauthorized')
+    }
+
+    const result = await bookService.getNearbyBooks(req.user.id, req.query)
+    return res.success({
+      success: true,
+      message: 'Nearby books retrieved successfully',
+      status: 200,
+      data: result,
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
 export async function createBook(req: Request, res: Response, next: NextFunction) {
   try {
     if (!req.user?.id) {

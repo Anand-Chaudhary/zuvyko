@@ -396,6 +396,49 @@ export interface UpdateProfileDTO {
   address?: string | null
 }
 
+export interface UpdateLocationDTO {
+  latitude: number
+  longitude: number
+  address?: string | null
+}
+
+export async function updateLocation(userId: number, data: UpdateLocationDTO) {
+  const latitude = Number(data.latitude)
+  const longitude = Number(data.longitude)
+
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
+    throw new ApiError(400, 'Latitude must be between -90 and 90')
+  }
+
+  if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+    throw new ApiError(400, 'Longitude must be between -180 and 180')
+  }
+
+  return prisma.user.update({
+    where: { id: userId },
+    data: {
+      latitude,
+      longitude,
+      ...(data.address !== undefined ? { address: data.address?.trim() || null } : {}),
+    },
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      email: true,
+      phone: true,
+      profileImageUrl: true,
+      dateOfBirth: true,
+      latitude: true,
+      longitude: true,
+      address: true,
+      isVerified: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+  })
+}
+
 export async function updateProfile(
   userId: number,
   data: UpdateProfileDTO,

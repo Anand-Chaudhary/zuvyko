@@ -8,6 +8,7 @@ import type {
   RegisterRequest,
   UpdateProfileRequest,
   VerifyOtpRequest,
+  UpdateLocationRequest,
 } from "@/types/auth.types";
 
 type AuthStore = {
@@ -21,6 +22,7 @@ type AuthStore = {
   resendOtp: (email: string) => Promise<string>;
   fetchProfile: () => Promise<AuthUser>;
   updateProfile: (payload: UpdateProfileRequest) => Promise<AuthUser>;
+  updateLocation: (payload: UpdateLocationRequest) => Promise<AuthUser>;
   logout: () => Promise<void>;
 };
 
@@ -74,6 +76,12 @@ export const useAuthStore = create<AuthStore>((set) => ({
 
   updateProfile: async (payload) => {
     const user = await authApi.updateProfile(payload);
+    set({ user });
+    return user;
+  },
+
+  updateLocation: async (payload) => {
+    const user = await authApi.updateLocation(payload);
     set({ user });
     return user;
   },

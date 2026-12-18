@@ -6,6 +6,7 @@ import { uploadBookImage } from '../middleware/upload.middleware'
 const router = Router()
 
 router.get('/', bookController.getAllBooks)
+router.get('/nearby', authMiddleware, bookController.getNearbyBooks)
 router.post('/', authMiddleware, uploadBookImage, bookController.createBook)
 router.get('/my-books', authMiddleware, bookController.getMyBooks)
 router.patch('/:id', authMiddleware, uploadBookImage, bookController.updateBook)

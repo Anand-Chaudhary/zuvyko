@@ -1,4 +1,4 @@
-import prisma, { BookStatus, type Prisma } from '../lib/prisma'
+import prisma, { BookStatus, Prisma } from '../lib/prisma'
 import { ApiError } from '../utils/error'
 
 export interface CreateBookDTO {
@@ -27,6 +27,150 @@ export interface GetAllBooksQuery {
   genre?: string
   condition?: string
   status?: BookStatus
+}
+
+export interface GetNearbyBooksQuery {
+  radius?: string
+  q?: string
+  genre?: string
+  cursor?: string
+  limit?: string
+}
+
+export function getBoundingBox(latitude: number, longitude: number, radiusKm: number) {
+  const latDelta = radiusKm / 111
+  const lngDelta = radiusKm / (111 * Math.cos(latitude * Math.PI / 180))
+  return {
+    minLat: Math.max(-90, latitude - latDelta),
+    maxLat: Math.min(90, latitude + latDelta),
+    minLng: longitude - lngDelta,
+    maxLng: longitude + lngDelta,
+  }
+}
+
+export function roundDistance(distanceKm: number): number {
+  return Math.round(distanceKm * 2) / 2
+}
+
+export async function getNearbyBooks(userId: number, query: GetNearbyBooksQuery = {}) {
+  const requester = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { latitude: true, longitude: true },
+  })
+
+  if (requester?.latitude == null || requester?.longitude == null) {
+    throw new ApiError(400, 'Set your location before discovering nearby books')
+  }
+
+  const radius = query.radius === undefined ? 5 : Number(query.radius)
+  if (!Number.isInteger(radius) || radius < 1 || radius > 50) {
+    throw new ApiError(400, 'Radius must be a whole number between 1 and 50 km')
+  }
+
+  const limit = query.limit === undefined ? 20 : Number(query.limit)
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw new ApiError(400, 'Limit must be a whole number between 1 and 50')
+  }
+
+  const cursor = query.cursor ? Number(query.cursor) : null
+  if (query.cursor && (!Number.isInteger(cursor) || cursor === null || cursor <= 0)) {
+    throw new ApiError(400, 'Invalid cursor')
+  }
+
+  const box = getBoundingBox(requester.latitude, requester.longitude, radius)
+  const search = query.q?.trim()
+  const genre = query.genre?.trim()
+
+  let longitudeFilter: Prisma.Sql
+  if (box.minLng >= -180 && box.maxLng <= 180) {
+    longitudeFilter = Prisma.sql`u.longitude BETWEEN ${box.minLng} AND ${box.maxLng}`
+  } else if (box.maxLng > 180) {
+    longitudeFilter = Prisma.sql`(
+      u.longitude BETWEEN ${box.minLng} AND 180
+      OR u.longitude BETWEEN -180 AND ${box.maxLng - 360}
+    )`
+  } else {
+    longitudeFilter = Prisma.sql`(
+      u.longitude BETWEEN -180 AND ${box.maxLng}
+      OR u.longitude BETWEEN ${box.minLng + 360} AND 180
+    )`
+  }
+
+  const cursorFilter = cursor
+    ? Prisma.sql`AND b.id < ${cursor}`
+    : Prisma.empty
+  const searchFilter = search
+    ? Prisma.sql`AND (b.title LIKE ${`%${search}%`} OR b.author LIKE ${`%${search}%`})`
+    : Prisma.empty
+  const genreFilter = genre
+    ? Prisma.sql`AND b.genre LIKE ${`%${genre}%`}`
+    : Prisma.empty
+
+  const rows = await prisma.$queryRaw<Array<{
+    id: number
+    title: string
+    author: string
+    description: string | null
+    genre: string | null
+    condition: string | null
+    image_url: string | null
+    exchange_preferences: string | null
+    status: string
+    user_id: number
+    created_at: Date
+    updated_at: Date
+    distance_km: number
+    owner_id: number
+    owner_first_name: string
+    owner_last_name: string
+  }>>(Prisma.sql`
+    SELECT b.id, b.title, b.author, b.description, b.genre, b.condition,
+           b.image_url, b.exchange_preferences, b.status, b.user_id,
+           b.created_at, b.updated_at,
+           ST_Distance_Sphere(
+             POINT(u.longitude, u.latitude),
+             POINT(${requester.longitude}, ${requester.latitude})
+           ) / 1000 AS distance_km,
+           u.id AS owner_id, u.first_name AS owner_first_name, u.last_name AS owner_last_name
+    FROM books b
+    JOIN users u ON u.id = b.user_id
+    WHERE b.status = ${BookStatus.AVAILABLE}
+      AND b.user_id <> ${userId}
+      AND u.latitude IS NOT NULL
+      AND u.longitude IS NOT NULL
+      AND u.latitude BETWEEN ${box.minLat} AND ${box.maxLat}
+      AND ${longitudeFilter}
+      ${searchFilter}
+      ${genreFilter}
+      ${cursorFilter}
+    HAVING distance_km <= ${radius}
+    ORDER BY distance_km ASC, b.id DESC
+    LIMIT ${limit}
+  `)
+
+  const books = rows.map((row) => ({
+    id: Number(row.id),
+    title: row.title,
+    author: row.author,
+    description: row.description,
+    genre: row.genre,
+    condition: row.condition,
+    imageUrl: row.image_url,
+    exchangePreferences: row.exchange_preferences,
+    status: row.status,
+    userId: Number(row.user_id),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    distanceKm: roundDistance(Number(row.distance_km)),
+    user: {
+      id: Number(row.owner_id),
+      firstName: row.owner_first_name,
+      lastName: row.owner_last_name,
+    },
+  }))
+
+  const nextCursor = books.length === limit ? books[books.length - 1].id : null
+  return { books, nextCursor }
 }
 
 export async function createBook(userId: number, data: CreateBookDTO, file?: Express.Multer.File) {
@@ -62,11 +206,6 @@ export async function createBook(userId: number, data: CreateBookDTO, file?: Exp
           id: true,
           firstName: true,
           lastName: true,
-          email: true,
-          phone: true,
-          address: true,
-          latitude: true,
-          longitude: true,
         },
       },
     },
@@ -110,9 +249,6 @@ export async function getAllBooks(query: GetAllBooksQuery = {}) {
           id: true,
           firstName: true,
           lastName: true,
-          address: true,
-          latitude: true,
-          longitude: true,
         },
       },
     },
@@ -139,11 +275,6 @@ export async function getBookById(id: number) {
           id: true,
           firstName: true,
           lastName: true,
-          email: true,
-          phone: true,
-          address: true,
-          latitude: true,
-          longitude: true,
         },
       },
     },
@@ -205,11 +336,6 @@ export async function updateBook(
           id: true,
           firstName: true,
           lastName: true,
-          email: true,
-          phone: true,
-          address: true,
-          latitude: true,
-          longitude: true,
         },
       },
     },
