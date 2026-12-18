@@ -56,7 +56,7 @@ model Book {
   condition           String?
   imageUrl            String?  @map("image_url")
   exchangePreferences String?  @map("exchange_preferences")
-  status              String   @default("AVAILABLE")
+  status              BookStatus @default(AVAILABLE)
   userId              Int      @map("user_id")
   createdAt           DateTime @default(now()) @map("created_at")
   updatedAt           DateTime @updatedAt @map("updated_at")
@@ -65,4 +65,10 @@ model Book {
 
   @@index([userId])
   @@map("books")
+}
+
+enum BookStatus {
+  AVAILABLE
+  RESERVED
+  SWAPPED
 }

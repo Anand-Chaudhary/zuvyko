@@ -1,5 +1,4 @@
-import prisma from '../lib/prisma'
-import type { Prisma } from '@prisma/client'
+import prisma, { BookStatus, type Prisma } from '../lib/prisma'
 import { ApiError } from '../utils/error'
 
 export interface CreateBookDTO {
@@ -20,14 +19,14 @@ export interface UpdateBookDTO {
   condition?: string
   exchangePreferences?: string
   imageUrl?: string
-  status?: string
+  status?: BookStatus
 }
 
 export interface GetAllBooksQuery {
   search?: string
   genre?: string
   condition?: string
-  status?: string
+  status?: BookStatus
 }
 
 export async function createBook(userId: number, data: CreateBookDTO, file?: Express.Multer.File) {
@@ -82,7 +81,7 @@ export async function getAllBooks(query: GetAllBooksQuery = {}) {
   if (query.status) {
     where.status = query.status
   } else {
-    where.status = 'AVAILABLE'
+    where.status = BookStatus.AVAILABLE
   }
 
   if (query.genre) {
@@ -189,7 +188,7 @@ export async function updateBook(
   if (data.exchangePreferences !== undefined) {
     updateData.exchangePreferences = data.exchangePreferences.trim() || null
   }
-  if (data.status !== undefined) updateData.status = data.status.trim()
+  if (data.status !== undefined) updateData.status = data.status
 
   if (file?.filename) {
     updateData.imageUrl = `/uploads/books/${file.filename}`
