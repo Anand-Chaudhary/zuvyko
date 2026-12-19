@@ -259,7 +259,6 @@ export default function HomeScreen() {
   const [query, setQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [searchVisible, setSearchVisible] = useState(false);
-  const [exchangeOnly, setExchangeOnly] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [radius, setRadius] = useState(5);
   const [savingWishlistBookId, setSavingWishlistBookId] = useState<number | null>(null);
@@ -336,11 +335,10 @@ export default function HomeScreen() {
   }, [fetchProfile, token, user]);
 
   const search = (
-    params: { q?: string; category?: string; exchangeOnly?: boolean } = {},
+    params: { q?: string; category?: string } = {},
   ) => {
     const nextQuery = params.q ?? "";
     setQuery(nextQuery);
-    setExchangeOnly(Boolean(params.exchangeOnly));
     setCategoryFilter(params.category ?? null);
     setSearchVisible(true);
     void fetchBooks({
@@ -363,8 +361,7 @@ export default function HomeScreen() {
       book.genre?.toLowerCase().includes(normalizedCategory);
     return (
       matchesQuery &&
-      matchesCategory &&
-      (!exchangeOnly || Boolean(book.exchangePreferences))
+      matchesCategory
     );
   });
 
@@ -506,8 +503,8 @@ export default function HomeScreen() {
           />
           <QuickAction
             icon="swap-horizontal-outline"
-            label="Swap"
-            onPress={() => search({ exchangeOnly: true })}
+            label="Swaps"
+            onPress={() => router.push("/swaps" as RelativePathString)}
           />
           <QuickAction icon="library-outline" label="My books" onPress={() => router.push("/books/mine")} />
         </View>

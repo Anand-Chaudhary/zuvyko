@@ -144,15 +144,17 @@ Add the relations to `User` and `Book` as needed. `offeredBookId` is optional so
 - Limit duplicate open requests (same requester and requested book).
 - Transitions: `PENDING` to `ACCEPTED`, `DECLINED`, `CANCELLED` (by requester) or `EXPIRED`; `ACCEPTED` to `COMPLETED` or `CANCELLED`. Anything else is rejected.
 - On **accept**, in one database transaction: re-check both books are still `AVAILABLE`, set both to `RESERVED`, and set the request to `ACCEPTED`. Use conditional updates (`updateMany` with a `where` on the current status and check the affected count) so two simultaneous accepts cannot both win. If the check fails, return a conflict error and change nothing.
+- Lock overlapping pending requests and books in a stable order during acceptance to avoid deadlocks between competing requests.
 - On **decline, cancel or expire**, release any reserved books back to `AVAILABLE`.
 - Other pending requests for a book that has just been reserved should be marked `DECLINED` or `EXPIRED` automatically.
 - Expiry: a scheduled job marks `PENDING` requests past `expiresAt` as `EXPIRED` (suggested default: 7 days).
+- Both participants must confirm completion through `POST /swaps/:id/complete`; only the second confirmation changes the request to `COMPLETED` and its reserved books to `SWAPPED`. This completion flow is included here by project decision, rather than deferred to Milestone 7.
 
-**Endpoints:** `POST /swaps`, `GET /swaps?box=incoming|outgoing&status=`, `GET /swaps/:id`, `POST /swaps/:id/accept`, `POST /swaps/:id/decline`, `POST /swaps/:id/cancel`.
+**Endpoints:** `POST /swaps`, `GET /swaps?box=incoming|outgoing&status=`, `GET /swaps/:id`, `POST /swaps/:id/accept`, `POST /swaps/:id/decline`, `POST /swaps/:id/cancel`, `POST /swaps/:id/complete`.
 
-**App:** a “Request swap” action on a book’s detail screen (choose one of your own books to offer, optional message); a Swaps screen with Incoming and Outgoing tabs and accept/decline/cancel actions.
+**App:** a “Request swap” action on a book’s detail screen (choose one of your own books to offer, optional message); a Swaps screen with Incoming and Outgoing tabs and accept/decline/cancel/completion-confirmation actions.
 
-**Done when:** tests cover every allowed and disallowed transition, double-accept races, reservation and release, and expiry.
+**Done when:** tests cover every allowed and disallowed transition, double-accept races, reservation and release, and expiry; the migration applies cleanly and a manual two-user flow succeeds.
 
 ## Milestone 4: Match suggestions
 
@@ -198,7 +200,7 @@ Add the relations to `User` and `Book` as needed. `offeredBookId` is optional so
 **Goal:** finish a swap safely and protect users.
 
 - **Address reveal:** the detailed address (and phone, if you decide to share it) becomes visible to the other participant only while the swap is `ACCEPTED`, and only the detailed street line the user chose to share, never raw coordinates.
-- **Completion:** each side taps “Swap completed”. When both have, set the request to `COMPLETED` and both books to `SWAPPED`. Add a way to cancel an accepted swap, which releases the books.
+- Completion confirmation and accepted-swap cancellation are implemented in Milestone 3; do not reimplement them here.
 - **Blocking:** a `Block` table (`blockerId`, `blockedId`). Blocked users cannot see each other’s books in nearby results or matches, send requests, or message.
 - **Reporting:** a `Report` table (`reporterId`, `targetUserId`, optional `bookId` or `messageId`, `reason`, `details`, `createdAt`, `status`) and endpoints to create reports. Admin review can come later.
 - **Safety hints in the app:** suggest meeting in public places and show a short reminder in the chat when a swap is accepted.

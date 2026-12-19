@@ -30,6 +30,8 @@ model User {
   otps        Otp[]
   books       Book[]
   wishlistItems WishlistItem[]
+  outgoingSwapRequests SwapRequest[] @relation("SwapRequester")
+  incomingSwapRequests SwapRequest[] @relation("SwapOwner")
 
   @@index([latitude, longitude])
   @@map("users")
@@ -64,6 +66,8 @@ model Book {
   updatedAt           DateTime @updatedAt @map("updated_at")
 
   user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestedSwapRequests SwapRequest[] @relation("SwapRequestedBook")
+  offeredSwapRequests   SwapRequest[] @relation("SwapOfferedBook")
 
   @@index([userId])
   @@index([status])
@@ -85,8 +89,44 @@ model WishlistItem {
   @@map("wishlist_items")
 }
 
+model SwapRequest {
+  id              Int        @id @default(autoincrement())
+  requesterId     Int        @map("requester_id")
+  ownerId         Int        @map("owner_id")
+  requestedBookId Int        @map("requested_book_id")
+  offeredBookId   Int?       @map("offered_book_id")
+  message         String?    @db.Text
+  status          SwapStatus @default(PENDING)
+  expiresAt       DateTime   @map("expires_at")
+  requesterDoneAt DateTime?  @map("requester_done_at")
+  ownerDoneAt     DateTime?  @map("owner_done_at")
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+
+  requester     User  @relation("SwapRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  owner         User  @relation("SwapOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  requestedBook Book  @relation("SwapRequestedBook", fields: [requestedBookId], references: [id], onDelete: Restrict)
+  offeredBook   Book? @relation("SwapOfferedBook", fields: [offeredBookId], references: [id], onDelete: SetNull)
+
+  @@index([requesterId])
+  @@index([ownerId])
+  @@index([requestedBookId])
+  @@index([requesterId, requestedBookId, status])
+  @@index([status, expiresAt])
+  @@map("swap_requests")
+}
+
 enum BookStatus {
   AVAILABLE
   RESERVED
   SWAPPED
+}
+
+enum SwapStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+  EXPIRED
+  COMPLETED
 }

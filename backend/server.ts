@@ -2,6 +2,7 @@ import app from "./src/app";
 import http from 'http';
 import { WebSocketServer } from 'ws';
 import prisma from './src/lib/prisma';
+import { expirePendingSwapRequests } from './src/services/swap.services';
 
 const server = http.createServer(app)
 const wsServer = new WebSocketServer({ server })
@@ -24,6 +25,21 @@ server.listen(PORT, async () => {
     } catch (error) {
         console.warn('Database connection warning (ensure MySQL is running and DATABASE_URL is set):', (error as Error).message);
     }
+
+    const expireRequests = async () => {
+        try {
+            const expiredCount = await expirePendingSwapRequests();
+            if (expiredCount > 0) {
+                console.log(`Expired ${expiredCount} pending swap request(s)`);
+            }
+        } catch (error) {
+            console.error('Failed to expire pending swap requests:', error);
+        }
+    };
+
+    void expireRequests();
+    const expiryTimer = setInterval(() => void expireRequests(), 60_000);
+    expiryTimer.unref();
 });
 
 process.on('SIGINT', async () => {

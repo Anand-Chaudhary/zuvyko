@@ -351,6 +351,16 @@ export async function deleteBook(id: number, userId: number) {
     throw new ApiError(404, 'Book not found')
   }
 
+  const linkedSwap = await prisma.swapRequest.findFirst({
+    where: {
+      OR: [{ requestedBookId: id }, { offeredBookId: id }],
+    },
+    select: { id: true },
+  })
+  if (linkedSwap) {
+    throw new ApiError(409, 'This book is linked to a swap request and cannot be deleted')
+  }
+
   return prisma.book.delete({
     where: { id },
   })

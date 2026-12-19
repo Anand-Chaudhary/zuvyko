@@ -3,6 +3,7 @@ import healthRouter from './health.routes'
 import authRouter from './auth.routes'
 import bookRouter from './book.routes'
 import wishlistRouter from './wishlist.routes'
+import swapRouter from './swap.routes'
 import { authMiddleware } from '../middleware/auth.middleware'
 import { updateLocation } from '../controllers/auth.controller'
 
@@ -12,6 +13,7 @@ router.use('/health', healthRouter)
 router.use('/auth', authRouter)
 router.use('/books', bookRouter)
 router.use('/wishlist', wishlistRouter)
+router.use('/swaps', swapRouter)
 router.patch('/me/location', authMiddleware, updateLocation)
 
 export default router

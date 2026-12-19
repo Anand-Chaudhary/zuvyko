@@ -41,6 +41,15 @@
 - Each item requires at least one of `title`, `author`, or `genre`. Users may keep at most 50 wishlist items.
 - Wishlist items are owned exclusively by their `userId`; update and delete operations verify ownership before changing records.
 
+## Swap requests
+
+- `POST /api/v1/swaps` creates an authenticated request for an available book, with an optional available book to offer and optional message.
+- `GET /api/v1/swaps?box=incoming|outgoing&status=` lists the current user's requests; `GET /api/v1/swaps/:id` is limited to participants.
+- Accept, decline, cancel, and completion actions are under `/api/v1/swaps/:id`. Accept reserves available books transactionally and auto-declines pending requests that share a reserved book.
+- Both participants must confirm completion before reserved books become `SWAPPED`. Cancelling an accepted swap releases its reservations.
+- Pending requests expire after seven days; the backend runs an expiry sweep at startup and once per minute.
+- Swap responses include participant names and book details only; they do not include participant contact details or locations.
+
 ## Test and lint setup
 
 - Backend tests use Node's built-in test runner through `tsx`: `npm test`.
