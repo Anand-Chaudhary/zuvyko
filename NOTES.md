@@ -35,6 +35,12 @@
 - Nearby results use a latitude/longitude bounding-box prefilter and MySQL `ST_Distance_Sphere`, with distances rounded to 0.5 km.
 - Public book-owner selects expose only user ID, first name, and last name. Coordinates, address, phone, and email are not returned for other users.
 
+## Wishlist
+
+- `GET /api/v1/wishlist`, `POST /api/v1/wishlist`, `PATCH /api/v1/wishlist/:id`, and `DELETE /api/v1/wishlist/:id` manage the signed-in user's wishlist.
+- Each item requires at least one of `title`, `author`, or `genre`. Users may keep at most 50 wishlist items.
+- Wishlist items are owned exclusively by their `userId`; update and delete operations verify ownership before changing records.
+
 ## Test and lint setup
 
 - Backend tests use Node's built-in test runner through `tsx`: `npm test`.

@@ -29,6 +29,7 @@ model User {
 
   otps        Otp[]
   books       Book[]
+  wishlistItems WishlistItem[]
 
   @@index([latitude, longitude])
   @@map("users")
@@ -67,6 +68,21 @@ model Book {
   @@index([userId])
   @@index([status])
   @@map("books")
+}
+
+model WishlistItem {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  title     String?
+  author    String?
+  genre     String?
+  note      String?  @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("wishlist_items")
 }
 
 enum BookStatus {

@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import {
   Alert,
   ActivityIndicator,
@@ -17,6 +17,9 @@ import BookCover from "@/components/books/book-cover";
 import { getAuthErrorMessage } from "@/services/api/auth.api";
 import { useBooksStore } from "@/store/books.store";
 import { useAuthStore } from "@/store/auth.store";
+import { useWishlistStore } from "@/store/wishlist.store";
+
+const DARK = "#0a1122";
 
 export default function BookDetailsRoute() {
   const router = useRouter();
@@ -31,6 +34,21 @@ export default function BookDetailsRoute() {
   const fetchBookById = useBooksStore((state) => state.fetchBookById);
   const deleteBook = useBooksStore((state) => state.deleteBook);
   const userId = useAuthStore((state) => state.user?.id);
+  const wishlistItems = useWishlistStore((state) => state.items);
+  const isLoadingWishlist = useWishlistStore((state) => state.isLoading);
+  const fetchWishlist = useWishlistStore((state) => state.fetchWishlist);
+  const createWishlistItem = useWishlistStore((state) => state.createItem);
+  const [isSavingToWishlist, setIsSavingToWishlist] = useState(false);
+
+  useEffect(() => {
+    void fetchWishlist().catch((error: unknown) => {
+      Toast.show({
+        type: "error",
+        text1: "Couldn't check your wishlist",
+        text2: getAuthErrorMessage(error),
+      });
+    });
+  }, [fetchWishlist]);
 
   const loadBook = useCallback(async () => {
     if (invalidId) {
@@ -54,6 +72,35 @@ export default function BookDetailsRoute() {
 
   const currentBook = book?.id === id ? book : null;
   const isOwner = currentBook?.userId === userId;
+  const isOnWishlist = currentBook
+    ? wishlistItems.some(
+        (item) =>
+          item.title?.trim().toLowerCase() === currentBook.title.trim().toLowerCase() &&
+          item.author?.trim().toLowerCase() === currentBook.author.trim().toLowerCase(),
+      )
+    : false;
+
+  const saveToWishlist = async () => {
+    if (!currentBook || isOnWishlist || isSavingToWishlist) return;
+
+    setIsSavingToWishlist(true);
+    try {
+      await createWishlistItem({
+        title: currentBook.title,
+        author: currentBook.author,
+        genre: currentBook.genre,
+      });
+      Toast.show({ type: "success", text1: "Added to your wishlist" });
+    } catch (saveError) {
+      Toast.show({
+        type: "error",
+        text1: "Couldn't add this book to your wishlist",
+        text2: getAuthErrorMessage(saveError),
+      });
+    } finally {
+      setIsSavingToWishlist(false);
+    }
+  };
 
   const confirmDelete = () => {
     Alert.alert(
@@ -182,6 +229,30 @@ export default function BookDetailsRoute() {
                 </Text>
               </Pressable>
             </View>
+          ) : null}
+
+          {!isOwner ? (
+            <Pressable
+              onPress={() => void saveToWishlist()}
+              disabled={isOnWishlist || isLoadingWishlist || isSavingToWishlist}
+              accessibilityRole="button"
+              className={`min-h-12 flex-row items-center justify-center gap-2 rounded-xl px-4 ${
+                isOnWishlist ? "bg-zinc-100" : "bg-secondary"
+              }`}
+            >
+              {isSavingToWishlist ? (
+                <ActivityIndicator size="small" color={DARK} />
+              ) : (
+                <Ionicons
+                  name={isOnWishlist ? "heart" : "heart-outline"}
+                  size={18}
+                  color={DARK}
+                />
+              )}
+              <Text className="font-semibold text-primary">
+                {isOnWishlist ? "On your wishlist" : isLoadingWishlist ? "Checking wishlist..." : "Want this"}
+              </Text>
+            </Pressable>
           ) : null}
 
           {currentBook.description ? (

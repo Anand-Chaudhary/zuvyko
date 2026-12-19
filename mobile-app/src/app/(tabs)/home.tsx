@@ -15,7 +15,7 @@ import {
   View,
 } from "react-native";
 import { ReactNode, useCallback, useEffect, useState } from "react";
-import { useRouter } from "expo-router";
+import { useRouter, type RelativePathString } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 
@@ -27,6 +27,7 @@ import BookCover from "@/components/books/book-cover";
 import { useBooksStore } from "@/store/books.store";
 import type { Book } from "@/types/books.types";
 import { useAuthStore } from "@/store/auth.store";
+import { useWishlistStore } from "@/store/wishlist.store";
 
 const CATEGORIES = [
   { label: "School textbooks", icon: "school-outline" },
@@ -96,50 +97,93 @@ function SectionHeader({
   );
 }
 
-function BookCard({ book, onPress }: { book: Book; onPress: () => void }) {
+function BookCard({
+  book,
+  onPress,
+  onWantThis,
+  isOnWishlist,
+  isSavingToWishlist,
+}: {
+  book: Book;
+  onPress: () => void;
+  onWantThis: (book: Book) => void;
+  isOnWishlist: boolean;
+  isSavingToWishlist: boolean;
+}) {
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${book.title} by ${book.author}`}
-      className="w-32 gap-2"
-    >
-      <View>
-        <BookCover imageUrl={book.imageUrl} style={{ width: 128, height: 160 }} />
-        {book.exchangePreferences && (
-          <View className="absolute left-2 top-2 flex-row items-center gap-1 rounded-full bg-primary px-2 py-1">
-            <Ionicons name="swap-horizontal" size={12} color="#ffffff" />
-            <Text className="text-xs font-medium text-white">Swap</Text>
-          </View>
-        )}
-      </View>
+    <View className="w-32 gap-2">
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${book.title} by ${book.author}`}
+        className="gap-2"
+      >
+        <View>
+          <BookCover imageUrl={book.imageUrl} style={{ width: 128, height: 160 }} />
+          {book.exchangePreferences && (
+            <View className="absolute left-2 top-2 flex-row items-center gap-1 rounded-full bg-primary px-2 py-1">
+              <Ionicons name="swap-horizontal" size={12} color="#ffffff" />
+              <Text className="text-xs font-medium text-white">Swap</Text>
+            </View>
+          )}
+        </View>
 
-      <View className="gap-0.5">
-        <Text className="text-base font-semibold text-primary" numberOfLines={2}>
-          {book.title}
-        </Text>
-        <Text className="text-sm text-zinc-500" numberOfLines={1}>
-          {book.author}
-        </Text>
-        <Text className="mt-1 text-xs text-zinc-500" numberOfLines={1}>
-          {[book.genre, book.condition].filter(Boolean).join(" · ") || "Available"}
-        </Text>
-        {book.distanceKm !== undefined ? (
-          <Text className="text-xs font-medium text-zinc-400">
-            {book.distanceKm} km away
+        <View className="gap-0.5">
+          <Text className="text-base font-semibold text-primary" numberOfLines={2}>
+            {book.title}
           </Text>
-        ) : null}
-      </View>
-    </Pressable>
+          <Text className="text-sm text-zinc-500" numberOfLines={1}>
+            {book.author}
+          </Text>
+          <Text className="mt-1 text-xs text-zinc-500" numberOfLines={1}>
+            {[book.genre, book.condition].filter(Boolean).join(" · ") || "Available"}
+          </Text>
+          {book.distanceKm !== undefined ? (
+            <Text className="text-xs font-medium text-zinc-400">
+              {book.distanceKm} km away
+            </Text>
+          ) : null}
+        </View>
+      </Pressable>
+
+      <Pressable
+        onPress={() => onWantThis(book)}
+        disabled={isOnWishlist || isSavingToWishlist}
+        accessibilityRole="button"
+        accessibilityLabel={isOnWishlist ? `${book.title} is on your wishlist` : `Add ${book.title} to wishlist`}
+        className={`min-h-9 flex-row items-center justify-center gap-1 rounded-lg ${
+          isOnWishlist ? "bg-zinc-100" : "bg-secondary"
+        }`}
+      >
+        {isSavingToWishlist ? (
+          <ActivityIndicator size="small" color={DARK} />
+        ) : (
+          <Ionicons
+            name={isOnWishlist ? "heart" : "heart-outline"}
+            size={15}
+            color={DARK}
+          />
+        )}
+        <Text className="text-xs font-semibold text-primary">
+          {isOnWishlist ? "Wanted" : isSavingToWishlist ? "Adding..." : "Want this"}
+        </Text>
+      </Pressable>
+    </View>
   );
 }
 
 function BookRow({
   books,
   onPressBook,
+  onWantThis,
+  isOnWishlist,
+  savingWishlistBookId,
 }: {
   books: Book[];
   onPressBook: (book: Book) => void;
+  onWantThis: (book: Book) => void;
+  isOnWishlist: (book: Book) => boolean;
+  savingWishlistBookId: number | null;
 }) {
   return (
     <ScrollView
@@ -148,7 +192,14 @@ function BookRow({
       contentContainerStyle={{ paddingHorizontal: 24, gap: 24 }}
     >
       {books.map((book) => (
-        <BookCard key={book.id} book={book} onPress={() => onPressBook(book)} />
+        <BookCard
+          key={book.id}
+          book={book}
+          onPress={() => onPressBook(book)}
+          onWantThis={onWantThis}
+          isOnWishlist={isOnWishlist(book)}
+          isSavingToWishlist={savingWishlistBookId === book.id}
+        />
       ))}
     </ScrollView>
   );
@@ -196,12 +247,57 @@ export default function HomeScreen() {
   const isLoadingBooks = useBooksStore((state) => state.isLoadingBooks);
   const booksError = useBooksStore((state) => state.error);
   const fetchBooks = useBooksStore((state) => state.fetchBooks);
+  const fetchWishlist = useWishlistStore((state) => state.fetchWishlist);
+  const wishlistItems = useWishlistStore((state) => state.items);
+  const createWishlistItem = useWishlistStore((state) => state.createItem);
   const [query, setQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [searchVisible, setSearchVisible] = useState(false);
   const [exchangeOnly, setExchangeOnly] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [radius, setRadius] = useState(5);
+  const [savingWishlistBookId, setSavingWishlistBookId] = useState<number | null>(null);
+  const [notificationsVisible, setNotificationsVisible] = useState(false);
+
+  const isOnWishlist = (book: Book) =>
+    wishlistItems.some(
+      (item) =>
+        item.title?.trim().toLowerCase() === book.title.trim().toLowerCase() &&
+        item.author?.trim().toLowerCase() === book.author.trim().toLowerCase(),
+    );
+
+  const addToWishlist = async (book: Book) => {
+    if (savingWishlistBookId !== null || isOnWishlist(book)) return;
+
+    setSavingWishlistBookId(book.id);
+    try {
+      const currentItems = await fetchWishlist();
+      const alreadySaved = currentItems.some(
+        (item) =>
+          item.title?.trim().toLowerCase() === book.title.trim().toLowerCase() &&
+          item.author?.trim().toLowerCase() === book.author.trim().toLowerCase(),
+      );
+      if (alreadySaved) {
+        Toast.show({ type: "success", text1: "This book is already on your wishlist" });
+        return;
+      }
+
+      await createWishlistItem({
+        title: book.title,
+        author: book.author,
+        genre: book.genre,
+      });
+      Toast.show({ type: "success", text1: "Added to your wishlist" });
+    } catch (error) {
+      Toast.show({
+        type: "error",
+        text1: "Couldn't add this book to your wishlist",
+        text2: getAuthErrorMessage(error),
+      });
+    } finally {
+      setSavingWishlistBookId(null);
+    }
+  };
 
   const loadBooks = useCallback(async () => {
     try {
@@ -309,7 +405,7 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-white" edges={["top"]}>
-      {/* Header: avatar (opens profile) and logout */}
+      {/* Header: profile and quick actions */}
       <View className="flex-row items-center justify-between px-6 pb-4 pt-2">
         <Pressable
           // Assumes a /profile route
@@ -327,15 +423,32 @@ export default function HomeScreen() {
           </View>
         </Pressable>
 
-        <Pressable
-          onPress={handleLogout}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel="Log out"
-          className="h-11 w-11 items-center justify-center rounded-full border border-zinc-200"
-        >
-          <Ionicons name="log-out-outline" size={22} color={DARK} />
-        </Pressable>
+        <View className="flex-row items-center gap-2">
+          <Pressable
+            onPress={() => router.push("/wishlist" as RelativePathString)}
+            accessibilityRole="button"
+            accessibilityLabel="Open your wishlist"
+            className="h-11 w-11 items-center justify-center rounded-full bg-secondary"
+          >
+            <Ionicons name="heart-outline" size={21} color={DARK} />
+          </Pressable>
+          <Pressable
+            onPress={() => setNotificationsVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Open notifications"
+            className="h-11 w-11 items-center justify-center rounded-full border border-zinc-200 bg-white"
+          >
+            <Ionicons name="notifications-outline" size={21} color={DARK} />
+          </Pressable>
+          <Pressable
+            onPress={handleLogout}
+            accessibilityRole="button"
+            accessibilityLabel="Log out"
+            className="h-11 w-11 items-center justify-center rounded-full border border-zinc-200 bg-white"
+          >
+            <Ionicons name="log-out-outline" size={21} color={DARK} />
+          </Pressable>
+        </View>
       </View>
 
       <ScrollView
@@ -391,14 +504,10 @@ export default function HomeScreen() {
                 onPress={() => setRadius(option)}
                 accessibilityRole="button"
                 className={`rounded-full px-3 py-2 ${
-                  radius === option ? "bg-primary" : "border border-zinc-200 bg-white"
+                  radius === option ? "bg-secondary" : "border border-zinc-200 bg-white"
                 }`}
               >
-                <Text
-                  className={`text-sm font-semibold ${
-                    radius === option ? "text-white" : "text-primary"
-                  }`}
-                >
+                <Text className="text-sm font-semibold text-primary">
                   {option} km
                 </Text>
               </TouchableOpacity>
@@ -437,7 +546,13 @@ export default function HomeScreen() {
           {isLoadingBooks && books.length === 0 ? (
             <ActivityIndicator size="large" color={DARK} />
           ) : books.length ? (
-            <BookRow books={books.slice(0, 8)} onPressBook={openBook} />
+            <BookRow
+              books={books.slice(0, 8)}
+              onPressBook={openBook}
+              onWantThis={(book) => void addToWishlist(book)}
+              isOnWishlist={isOnWishlist}
+              savingWishlistBookId={savingWishlistBookId}
+            />
           ) : (
             <View className="items-center gap-2 px-6 py-5">
               <Text className="text-center text-zinc-600">
@@ -458,6 +573,38 @@ export default function HomeScreen() {
           )}
         </Section>
       </ScrollView>
+
+      <Modal
+        visible={notificationsVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setNotificationsVisible(false)}
+      >
+        <View className="flex-1 justify-end bg-black/40">
+          <View className="rounded-t-3xl bg-white px-6 pb-10 pt-5">
+            <View className="mb-8 flex-row items-center justify-between">
+              <Text className="text-xl font-bold text-primary">Notifications</Text>
+              <Pressable
+                onPress={() => setNotificationsVisible(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close notifications"
+                className="h-9 w-9 items-center justify-center rounded-full bg-zinc-100"
+              >
+                <Ionicons name="close" size={19} color={DARK} />
+              </Pressable>
+            </View>
+            <View className="items-center gap-3 pb-5">
+              <View className="h-16 w-16 items-center justify-center rounded-full bg-secondary">
+                <Ionicons name="notifications-outline" size={28} color={DARK} />
+              </View>
+              <Text className="text-lg font-bold text-primary">Notifications are coming soon</Text>
+              <Text className="max-w-xs text-center leading-5 text-zinc-500">
+                Swap and book updates will appear here when notifications are available.
+              </Text>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <Modal
         visible={searchVisible}
