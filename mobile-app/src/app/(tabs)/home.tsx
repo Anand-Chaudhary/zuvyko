@@ -90,7 +90,7 @@ function SectionHeader({
       <Text className="text-xl font-bold text-primary">{title}</Text>
       {onSeeAll && (
         <TouchableOpacity onPress={onSeeAll} hitSlop={10} accessibilityRole="link">
-          <Text className="text-sm font-semibold text-zinc-500">See all</Text>
+          <Text className="text-sm font-semibold text-primary">See all</Text>
         </TouchableOpacity>
       )}
     </View>
@@ -209,10 +209,12 @@ function QuickAction({
   icon,
   label,
   onPress,
+  accent = false,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   onPress: () => void;
+  accent?: boolean;
 }) {
   return (
     <TouchableOpacity
@@ -221,8 +223,12 @@ function QuickAction({
       accessibilityRole="button"
       className="flex-1 items-center gap-2 rounded-2xl border border-zinc-200 bg-white py-4"
     >
-      <View className="h-11 w-11 items-center justify-center rounded-full bg-primary">
-        <Ionicons name={icon} size={22} color="#ffffff" />
+      <View
+        className={`h-11 w-11 items-center justify-center rounded-full ${
+          accent ? "bg-secondary" : "bg-primary"
+        }`}
+      >
+        <Ionicons name={icon} size={22} color={accent ? DARK : "#ffffff"} />
       </View>
       <Text className="text-sm font-medium text-primary">{label}</Text>
     </TouchableOpacity>
@@ -463,6 +469,12 @@ export default function HomeScreen() {
         {/* Welcome + search */}
         <View className="mx-6 gap-4 rounded-3xl bg-primary p-5">
           <View className="gap-1">
+            <View className="mb-1 self-start flex-row items-center gap-2 rounded-full bg-white/10 px-3 py-1.5">
+              <View className="h-2 w-2 rounded-full bg-secondary" />
+              <Text className="text-xs font-semibold tracking-wide text-secondary">
+                BOOKS NEAR YOU
+              </Text>
+            </View>
             <Text className="text-2xl font-bold text-white">
               Welcome to Zuvygo
             </Text>
@@ -486,7 +498,12 @@ export default function HomeScreen() {
 
         {/* Quick actions */}
         <View className="flex-row gap-3 px-6">
-          <QuickAction icon="add-circle-outline" label="List a book" onPress={() => router.push("/books/new")} />
+          <QuickAction
+            icon="add-circle-outline"
+            label="List a book"
+            onPress={() => router.push("/books/new")}
+            accent
+          />
           <QuickAction
             icon="swap-horizontal-outline"
             label="Swap"

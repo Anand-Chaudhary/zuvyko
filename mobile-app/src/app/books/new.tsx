@@ -205,7 +205,7 @@ export default function NewBookRoute() {
           onPress={() => router.back()}
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          className="h-10 w-10 items-center justify-center rounded-full bg-zinc-100"
+          className="h-10 w-10 items-center justify-center rounded-full bg-secondary"
         >
           <Ionicons name="arrow-back" size={20} color="#0a1122" />
         </Pressable>
@@ -220,9 +220,9 @@ export default function NewBookRoute() {
           <Pressable
             onPress={() => router.back()}
             accessibilityRole="button"
-            className="rounded-xl bg-primary px-5 py-3"
+            className="rounded-xl bg-secondary px-5 py-3"
           >
-            <Text className="font-semibold text-white">Go back</Text>
+            <Text className="font-semibold text-primary">Go back</Text>
           </Pressable>
         </View>
       ) : isEditing && (isLoadingBook || !title) ? (
@@ -234,168 +234,186 @@ export default function NewBookRoute() {
           className="flex-1"
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ padding: 20, paddingBottom: 36, gap: 18 }}
-        >
-          <Text className="text-sm leading-5 text-zinc-500">
-            Add the details below so readers know what you’re offering.
-          </Text>
-
-          <BookField
-            label="Book title *"
-            value={title}
-            onChangeText={setTitle}
-            placeholder="e.g. The Alchemist"
-          />
-          <BookField
-            label="Author *"
-            value={author}
-            onChangeText={setAuthor}
-            placeholder="e.g. Paulo Coelho"
-          />
-          <BookField
-            label="Genre"
-            value={genre}
-            onChangeText={setGenre}
-            placeholder="e.g. Fiction"
-          />
-          <BookField
-            label="Condition"
-            value={condition}
-            onChangeText={setCondition}
-            placeholder="e.g. Good"
-          />
-          <BookField
-            label="Description"
-            value={description}
-            onChangeText={setDescription}
-            placeholder="Add any useful details about the book"
-            multiline
-          />
-          <BookField
-            label="What would you like to exchange it for?"
-            value={exchangePreferences}
-            onChangeText={setExchangePreferences}
-            placeholder="Optional"
-            multiline
-          />
-          <View className="gap-2">
-            <Text className="text-sm font-semibold text-primary">
-              Cover image
-            </Text>
-            <View className="flex-row items-center gap-4 rounded-xl border border-zinc-200 bg-white p-3">
-              <BookCover
-                imageUrl={coverImage?.uri ?? existingImageUrl}
-                style={{ width: 92, height: 124 }}
-              />
-              <View className="flex-1 items-start gap-2">
-                <View className="flex-row flex-wrap gap-2">
-                  <Pressable
-                    onPress={() =>
-                      void chooseCoverImage("camera", captureImageUpload)
-                    }
-                    disabled={imageSource !== null || isSubmitting}
-                    accessibilityRole="button"
-                    className="flex-row items-center gap-2 rounded-lg bg-zinc-100 px-3 py-2.5"
-                  >
-                    {imageSource === "camera" ? (
-                      <ActivityIndicator size="small" color="#0a1122" />
-                    ) : (
-                      <Ionicons
-                        name="camera-outline"
-                        size={18}
-                        color="#0a1122"
-                      />
-                    )}
-                    <Text className="font-semibold text-primary">
-                      {imageSource === "camera"
-                        ? "Opening camera..."
-                        : "Take photo"}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() =>
-                      void chooseCoverImage("library", pickImageUpload)
-                    }
-                    disabled={imageSource !== null || isSubmitting}
-                    accessibilityRole="button"
-                    className="flex-row items-center gap-2 rounded-lg bg-zinc-100 px-3 py-2.5"
-                  >
-                    {imageSource === "library" ? (
-                      <ActivityIndicator size="small" color="#0a1122" />
-                    ) : (
-                      <Ionicons
-                        name="image-outline"
-                        size={18}
-                        color="#0a1122"
-                      />
-                    )}
-                    <Text className="font-semibold text-primary">
-                      {imageSource === "library"
-                        ? "Opening photos..."
-                        : coverImage
-                          ? "Choose another"
-                          : "Choose photo"}
-                    </Text>
-                  </Pressable>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ padding: 20, paddingBottom: 36, gap: 16 }}
+          >
+            <View className="gap-2 rounded-2xl bg-primary p-4">
+              <View className="flex-row items-center gap-3">
+                <View className="h-10 w-10 items-center justify-center rounded-xl bg-secondary">
+                  <Ionicons name="book-outline" size={21} color="#0a1122" />
                 </View>
-                <Text className="text-xs leading-4 text-zinc-500">
-                  JPEG, PNG, WebP, or GIF · up to 5 MB
-                </Text>
-                {coverImage || existingImageUrl ? (
-                  <Pressable
-                    onPress={() => {
-                      setCoverImage(null);
-                      setExistingImageUrl(null);
-                      setRemoveCoverImage(true);
-                    }}
-                    disabled={imageSource !== null || isSubmitting}
-                    accessibilityRole="button"
-                    className="flex-row items-center gap-1"
-                  >
-                    <Ionicons
-                      name="trash-outline"
-                      size={15}
-                      color="#dc2626"
-                    />
-                    <Text className="text-xs font-medium text-red-600">
-                      Remove photo
-                    </Text>
-                  </Pressable>
-                ) : null}
+                <View className="flex-1 gap-0.5">
+                  <Text className="text-base font-bold text-secondary">
+                    {isEditing ? "Refresh your listing" : "Give this book a new chapter"}
+                  </Text>
+                  <Text className="text-sm leading-5 text-zinc-300">
+                    Add a few details so nearby readers know what you’re offering.
+                  </Text>
+                </View>
               </View>
             </View>
-          </View>
 
-          <Pressable
-            onPress={() => void handleSubmit()}
-            disabled={isSubmitting}
-            accessibilityRole="button"
-            className={`mt-2 min-h-14 flex-row items-center justify-center gap-2 rounded-xl bg-primary px-5 ${
-              isSubmitting ? "opacity-60" : ""
-            }`}
-          >
-            {isSubmitting ? (
-              <ActivityIndicator color="#ffffff" />
-            ) : (
-              <Ionicons
-                name={isEditing ? "save-outline" : "add-circle-outline"}
-                size={20}
-                color="#ffffff"
+            <View className="gap-4 rounded-2xl border border-zinc-200 bg-white p-4">
+              <Text className="text-base font-bold text-primary">The essentials</Text>
+              <BookField
+                label="Book title *"
+                value={title}
+                onChangeText={setTitle}
+                placeholder="e.g. The Alchemist"
               />
-            )}
-            <Text className="text-base font-semibold text-white">
-              {isSubmitting
-                ? isEditing
-                  ? "Saving changes..."
-                  : "Listing book..."
-                : isEditing
-                  ? "Save changes"
-                  : "List this book"}
-            </Text>
-          </Pressable>
-        </ScrollView>
+              <BookField
+                label="Author *"
+                value={author}
+                onChangeText={setAuthor}
+                placeholder="e.g. Paulo Coelho"
+              />
+            </View>
+
+            <View className="gap-4 rounded-2xl border border-zinc-200 bg-white p-4">
+              <Text className="text-base font-bold text-primary">More details</Text>
+              <BookField
+                label="Genre"
+                value={genre}
+                onChangeText={setGenre}
+                placeholder="e.g. Fiction"
+              />
+              <BookField
+                label="Condition"
+                value={condition}
+                onChangeText={setCondition}
+                placeholder="e.g. Good"
+              />
+              <BookField
+                label="Description"
+                value={description}
+                onChangeText={setDescription}
+                placeholder="Add any useful details about the book"
+                multiline
+              />
+              <BookField
+                label="What would you like to exchange it for?"
+                value={exchangePreferences}
+                onChangeText={setExchangePreferences}
+                placeholder="Optional"
+                multiline
+              />
+            </View>
+
+            <View className="gap-2">
+              <Text className="text-base font-bold text-primary">Cover image</Text>
+              <View className="flex-row items-center gap-4 rounded-2xl border border-zinc-200 bg-white p-3">
+                <BookCover
+                  imageUrl={coverImage?.uri ?? existingImageUrl}
+                  style={{ width: 92, height: 124 }}
+                />
+                <View className="flex-1 items-start gap-2">
+                  <View className="flex-row flex-wrap gap-2">
+                    <Pressable
+                      onPress={() =>
+                        void chooseCoverImage("camera", captureImageUpload)
+                      }
+                      disabled={imageSource !== null || isSubmitting}
+                      accessibilityRole="button"
+                      className="flex-row items-center gap-2 rounded-lg bg-secondary/30 px-3 py-2.5"
+                    >
+                      {imageSource === "camera" ? (
+                        <ActivityIndicator size="small" color="#0a1122" />
+                      ) : (
+                        <Ionicons
+                          name="camera-outline"
+                          size={18}
+                          color="#0a1122"
+                        />
+                      )}
+                      <Text className="font-semibold text-primary">
+                        {imageSource === "camera"
+                          ? "Opening camera..."
+                          : "Take photo"}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() =>
+                        void chooseCoverImage("library", pickImageUpload)
+                      }
+                      disabled={imageSource !== null || isSubmitting}
+                      accessibilityRole="button"
+                      className="flex-row items-center gap-2 rounded-lg bg-secondary/30 px-3 py-2.5"
+                    >
+                      {imageSource === "library" ? (
+                        <ActivityIndicator size="small" color="#0a1122" />
+                      ) : (
+                        <Ionicons
+                          name="image-outline"
+                          size={18}
+                          color="#0a1122"
+                        />
+                      )}
+                      <Text className="font-semibold text-primary">
+                        {imageSource === "library"
+                          ? "Opening photos..."
+                          : coverImage
+                            ? "Choose another"
+                            : "Choose photo"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                  <Text className="text-xs leading-4 text-zinc-500">
+                    JPEG, PNG, WebP, or GIF · up to 5 MB
+                  </Text>
+                  {coverImage || existingImageUrl ? (
+                    <Pressable
+                      onPress={() => {
+                        setCoverImage(null);
+                        setExistingImageUrl(null);
+                        setRemoveCoverImage(true);
+                      }}
+                      disabled={imageSource !== null || isSubmitting}
+                      accessibilityRole="button"
+                      className="flex-row items-center gap-1"
+                    >
+                      <Ionicons
+                        name="trash-outline"
+                        size={15}
+                        color="#dc2626"
+                      />
+                      <Text className="text-xs font-medium text-red-600">
+                        Remove photo
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              </View>
+            </View>
+
+            <Pressable
+              onPress={() => void handleSubmit()}
+              disabled={isSubmitting}
+              accessibilityRole="button"
+              className={`mt-2 min-h-14 flex-row items-center justify-center gap-2 rounded-xl bg-secondary px-5 ${
+                isSubmitting ? "opacity-60" : ""
+              }`}
+            >
+              {isSubmitting ? (
+                <ActivityIndicator color="#0a1122" />
+              ) : (
+                <Ionicons
+                  name={isEditing ? "save-outline" : "add-circle-outline"}
+                  size={20}
+                  color="#0a1122"
+                />
+              )}
+              <Text className="text-base font-semibold text-primary">
+                {isSubmitting
+                  ? isEditing
+                    ? "Saving changes..."
+                    : "Listing book..."
+                  : isEditing
+                    ? "Save changes"
+                    : "List this book"}
+              </Text>
+            </Pressable>
+          </ScrollView>
         </KeyboardAvoidingView>
       )}
     </SafeAreaView>

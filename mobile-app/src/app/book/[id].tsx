@@ -138,7 +138,7 @@ export default function BookDetailsRoute() {
           onPress={() => router.back()}
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          className="h-10 w-10 items-center justify-center rounded-full bg-zinc-100"
+          className="h-10 w-10 items-center justify-center rounded-full bg-secondary"
         >
           <Ionicons name="arrow-back" size={20} color="#0a1122" />
         </Pressable>
@@ -152,9 +152,9 @@ export default function BookDetailsRoute() {
           <Pressable
             onPress={() => router.back()}
             accessibilityRole="button"
-            className="rounded-xl bg-primary px-5 py-3"
+            className="rounded-xl bg-secondary px-5 py-3"
           >
-            <Text className="font-semibold text-white">Go back</Text>
+            <Text className="font-semibold text-primary">Go back</Text>
           </Pressable>
         </View>
       ) : isLoading && !currentBook ? (
@@ -168,12 +168,14 @@ export default function BookDetailsRoute() {
           }
           contentContainerStyle={{ padding: 20, paddingBottom: 36, gap: 18 }}
         >
-          <BookCover
-            imageUrl={currentBook.imageUrl}
-            style={{ width: "100%", height: 280 }}
-          />
+          <View className="items-center rounded-3xl bg-secondary/20 p-5">
+            <BookCover
+              imageUrl={currentBook.imageUrl}
+              style={{ width: 205, height: 290 }}
+            />
+          </View>
           <View className="gap-2">
-            <Text className="text-2xl font-bold text-primary">
+            <Text className="text-3xl font-bold text-primary">
               {currentBook.title}
             </Text>
             <Text className="text-base text-zinc-600">
@@ -194,6 +196,7 @@ export default function BookDetailsRoute() {
             <InfoPill
               icon="checkmark-circle-outline"
               label={currentBook.status.replaceAll("_", " ")}
+              highlighted={currentBook.status === "AVAILABLE"}
             />
           </View>
 
@@ -208,10 +211,10 @@ export default function BookDetailsRoute() {
                 }
                 disabled={isUpdatingBook || isDeletingBook}
                 accessibilityRole="button"
-                className="min-h-12 flex-1 flex-row items-center justify-center gap-2 rounded-xl bg-primary px-4"
+                className="min-h-12 flex-1 flex-row items-center justify-center gap-2 rounded-xl bg-secondary px-4"
               >
-                <Ionicons name="create-outline" size={18} color="#ffffff" />
-                <Text className="font-semibold text-white">Edit listing</Text>
+                <Ionicons name="create-outline" size={18} color={DARK} />
+                <Text className="font-semibold text-primary">Edit listing</Text>
               </Pressable>
               <Pressable
                 onPress={confirmDelete}
@@ -307,9 +310,9 @@ export default function BookDetailsRoute() {
           <Pressable
             onPress={() => void loadBook()}
             accessibilityRole="button"
-            className="rounded-xl bg-primary px-5 py-3"
+            className="rounded-xl bg-secondary px-5 py-3"
           >
-            <Text className="font-semibold text-white">Try again</Text>
+            <Text className="font-semibold text-primary">Try again</Text>
           </Pressable>
         </View>
       )}
@@ -320,12 +323,18 @@ export default function BookDetailsRoute() {
 function InfoPill({
   icon,
   label,
+  highlighted = false,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
+  highlighted?: boolean;
 }) {
   return (
-    <View className="flex-row items-center gap-1.5 rounded-full bg-zinc-200 px-3 py-2">
+    <View
+      className={`flex-row items-center gap-1.5 rounded-full px-3 py-2 ${
+        highlighted ? "bg-secondary" : "bg-zinc-200"
+      }`}
+    >
       <Ionicons name={icon} size={15} color="#0a1122" />
       <Text className="text-xs font-medium text-primary">{label}</Text>
     </View>

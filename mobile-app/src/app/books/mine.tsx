@@ -46,11 +46,25 @@ export default function MyBooksRoute() {
           onPress={() => router.back()}
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          className="h-10 w-10 items-center justify-center rounded-full bg-zinc-100"
+          className="h-10 w-10 items-center justify-center rounded-full bg-secondary"
         >
           <Ionicons name="arrow-back" size={20} color="#0a1122" />
         </Pressable>
-        <Text className="text-xl font-bold text-primary">My books</Text>
+        <View className="flex-1 gap-0.5">
+          <Text className="text-xl font-bold text-primary">My books</Text>
+          <Text className="text-xs text-zinc-500">
+            {myBooks.length} {myBooks.length === 1 ? "book" : "books"} on your shelf
+          </Text>
+        </View>
+        <Pressable
+          onPress={() => router.push("/books/new")}
+          accessibilityRole="button"
+          accessibilityLabel="List a new book"
+          className="h-10 flex-row items-center gap-1.5 rounded-xl bg-secondary px-3"
+        >
+          <Ionicons name="add" size={18} color="#0a1122" />
+          <Text className="text-sm font-semibold text-primary">Add</Text>
+        </Pressable>
       </View>
 
       <ScrollView
@@ -69,14 +83,14 @@ export default function MyBooksRoute() {
             <Pressable
               onPress={() => void loadBooks()}
               accessibilityRole="button"
-              className="rounded-xl bg-primary px-5 py-3"
+              className="rounded-xl bg-secondary px-5 py-3"
             >
-              <Text className="font-semibold text-white">Try again</Text>
+              <Text className="font-semibold text-primary">Try again</Text>
             </Pressable>
           </View>
         ) : myBooks.length === 0 ? (
           <View className="flex-1 items-center justify-center gap-3 py-16">
-            <View className="h-16 w-16 items-center justify-center rounded-full bg-zinc-200">
+            <View className="h-16 w-16 items-center justify-center rounded-full bg-secondary">
               <Ionicons name="library-outline" size={30} color="#0a1122" />
             </View>
             <Text className="text-xl font-bold text-primary">No books listed yet</Text>
@@ -86,9 +100,9 @@ export default function MyBooksRoute() {
             <Pressable
               onPress={() => router.push("/books/new")}
               accessibilityRole="button"
-              className="mt-2 rounded-xl bg-primary px-5 py-3"
+              className="mt-2 rounded-xl bg-secondary px-5 py-3"
             >
-              <Text className="font-semibold text-white">List a book</Text>
+              <Text className="font-semibold text-primary">List a book</Text>
             </Pressable>
           </View>
         ) : (
@@ -124,18 +138,19 @@ export default function MyBooksRoute() {
                       Condition: {book.condition}
                     </Text>
                   ) : null}
-                  <View className="mt-1 flex-row items-center gap-1">
-                    <View
-                      className={`h-2 w-2 rounded-full ${
-                        book.status === "AVAILABLE" ? "bg-green-500" : "bg-zinc-400"
-                      }`}
-                    />
-                    <Text className="text-xs text-zinc-600">
+                  <View
+                    className={`mt-1 self-start rounded-full px-2.5 py-1 ${
+                      book.status === "AVAILABLE" ? "bg-secondary" : "bg-zinc-100"
+                    }`}
+                  >
+                    <Text className="text-xs font-semibold text-primary">
                       {book.status.replaceAll("_", " ")}
                     </Text>
                   </View>
                 </View>
-                <Ionicons name="chevron-forward" size={20} color="#a1a1aa" />
+                <View className="h-8 w-8 items-center justify-center self-center rounded-full bg-secondary">
+                  <Ionicons name="chevron-forward" size={18} color="#0a1122" />
+                </View>
               </Pressable>
             ))}
           </View>
