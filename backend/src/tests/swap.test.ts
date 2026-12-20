@@ -42,8 +42,10 @@ type TestSwap = {
 function installPrismaMock(books: TestBook[], swaps: TestSwap[] = []) {
   const bookRows = new Map(books.map((book) => [book.id, { ...book }]))
   const swapRows = new Map(swaps.map((swap) => [swap.id, { ...swap }]))
+  const conversations = new Map<number, { id: number; swapRequestId: number }>()
   const lockQueries: Array<{ sql: string; values: unknown[] }> = []
   let nextId = Math.max(100, ...swaps.map((swap) => swap.id + 1))
+  let nextConversationId = 1
   let transactionTail = Promise.resolve()
   const client = prisma as any
 
@@ -58,6 +60,7 @@ function installPrismaMock(books: TestBook[], swaps: TestSwap[] = []) {
     swapCreate: client.swapRequest.create,
     swapUpdate: client.swapRequest.update,
     swapUpdateMany: client.swapRequest.updateMany,
+    conversationCreate: client.conversation.create,
   }
 
   const matchesCondition = (value: unknown, condition: unknown): boolean => {
@@ -101,6 +104,9 @@ function installPrismaMock(books: TestBook[], swaps: TestSwap[] = []) {
       owner: { id: swap.ownerId, firstName: `User ${swap.ownerId}`, lastName: 'Reader' },
       requestedBook: requestedBook ? { ...requestedBook } : null,
       offeredBook: offeredBook ? { ...offeredBook } : null,
+      conversation: conversations.has(swap.id)
+        ? { id: conversations.get(swap.id)?.id }
+        : null,
     }
   }
 
@@ -210,6 +216,11 @@ function installPrismaMock(books: TestBook[], swaps: TestSwap[] = []) {
     }
     return { count }
   }
+  client.conversation.create = async ({ data }: { data: { swapRequestId: number } }) => {
+    const conversation = { id: nextConversationId++, swapRequestId: data.swapRequestId }
+    conversations.set(data.swapRequestId, conversation)
+    return conversation
+  }
 
   return {
     books: bookRows,
@@ -226,6 +237,7 @@ function installPrismaMock(books: TestBook[], swaps: TestSwap[] = []) {
       client.swapRequest.create = originals.swapCreate
       client.swapRequest.update = originals.swapUpdate
       client.swapRequest.updateMany = originals.swapUpdateMany
+      client.conversation.create = originals.conversationCreate
     },
   }
 }
@@ -360,6 +372,7 @@ test('accept reserves both books and declines other pending requests sharing eit
     assert.equal(db.books.get(2)?.status, BookStatus.RESERVED)
     assert.equal(db.swaps.get(11)?.status, SwapStatus.DECLINED)
     assert.equal(db.swaps.get(12)?.status, SwapStatus.DECLINED)
+    assert.equal(accepted.conversation?.id, 1)
   } finally {
     db.restore()
   }

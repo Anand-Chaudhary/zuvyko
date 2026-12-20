@@ -38,6 +38,9 @@ const swapInclude = {
       status: true,
     },
   },
+  conversation: {
+    select: { id: true },
+  },
 } satisfies Prisma.SwapRequestInclude
 
 type SwapWithRelations = Prisma.SwapRequestGetPayload<{ include: typeof swapInclude }>
@@ -356,6 +359,10 @@ export async function acceptSwapRequest(userId: number, id: number) {
     if (accepted.count !== 1) {
       throw new ApiError(409, 'This request is no longer pending')
     }
+
+    await tx.conversation.create({
+      data: { swapRequestId: id },
+    })
 
     await tx.swapRequest.updateMany({
       where: {

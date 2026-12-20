@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useRouter, type RelativePathString } from "expo-router";
 import Toast from "react-native-toast-message";
 
 import BookCover from "@/components/books/book-cover";
@@ -202,6 +202,15 @@ export default function SwapsRoute() {
               onDecline={() => confirmAction("decline", request)}
               onCancel={() => confirmAction("cancel", request)}
               onComplete={() => void performAction("complete", request)}
+              onChat={() => {
+                if (!request.conversation?.id) {
+                  Toast.show({ type: "error", text1: "Chat is not ready yet" });
+                  return;
+                }
+                router.push({
+                  pathname: `/conversations/${request.conversation.id}` as RelativePathString,
+                });
+              }}
             />
           ))
         )}
@@ -247,6 +256,7 @@ function SwapCard({
   onDecline,
   onCancel,
   onComplete,
+  onChat,
 }: {
   request: SwapRequest;
   box: SwapBox;
@@ -256,6 +266,7 @@ function SwapCard({
   onDecline: () => void;
   onCancel: () => void;
   onComplete: () => void;
+  onChat: () => void;
 }) {
   const otherParticipant =
     box === "incoming" ? request.requester : request.owner;
@@ -338,6 +349,13 @@ function SwapCard({
 
       {request.status === "ACCEPTED" ? (
         <View className="gap-2">
+          <ActionButton
+            label="Open chat"
+            icon="chatbubble-ellipses-outline"
+            onPress={onChat}
+            disabled={disabled}
+            accent
+          />
           {hasConfirmed ? (
             <View className="flex-row items-center justify-center gap-2 rounded-xl bg-zinc-100 py-3">
               <Ionicons name="time-outline" size={17} color={DARK} />
@@ -362,6 +380,16 @@ function SwapCard({
             destructive
           />
         </View>
+      ) : null}
+
+      {request.status === "COMPLETED" && request.conversation?.id ? (
+        <ActionButton
+          label="View chat"
+          icon="chatbubble-ellipses-outline"
+          onPress={onChat}
+          disabled={disabled}
+          accent
+        />
       ) : null}
     </View>
   );

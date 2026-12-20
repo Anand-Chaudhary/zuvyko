@@ -39,6 +39,7 @@ export type SwapRequest = {
   owner: SwapParticipant;
   requestedBook: SwapBook;
   offeredBook: SwapBook | null;
+  conversation?: { id: number } | null;
 };
 
 export type CreateSwapRequest = {

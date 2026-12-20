@@ -56,6 +56,14 @@
 - Matching compares wishlist title, author, and genre fields against available book title, author, and genre using case-insensitive exact or contained-value comparisons.
 - A match is `DIRECT` only when both users have available reciprocal matches; otherwise it is `ONE_WAY`. Blocked users are excluded in both directions.
 
+## Chat
+
+- Accepting a swap creates its unique conversation in the same transaction as the `ACCEPTED` state.
+- `GET /api/v1/conversations`, `GET /api/v1/conversations/:id/messages`, `POST /api/v1/conversations/:id/messages`, and `POST /api/v1/conversations/:id/read` are authenticated and participant-scoped.
+- Message history uses an ID cursor and is available to participants after completion. Sending is limited to 2,000 characters and 20 messages per user per minute, and is denied for terminal non-completed swaps or when either participant has blocked the other.
+- The existing `ws` server authenticates via the first `{"type":"auth","token":"..."}` event. Clients then send `{"type":"join","conversationId":1}`; only swap participants in accepted/completed swaps are added to rooms. New REST-sent messages are broadcast as `message.new`.
+- The mobile app has a Chats tab, unread counts, paginated history, a swap header, and live message updates.
+
 ## Test and lint setup
 
 - Backend tests use Node's built-in test runner through `tsx`: `npm test`.

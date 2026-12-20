@@ -35,6 +35,4 @@ axiosInstance.interceptors.response.use(
   }
 );
 
-export const wsInstance = new WebSocket(process.env.EXPO_PUBLIC_WS_URL!);
-
 export default axiosInstance;
