@@ -50,6 +50,12 @@
 - Pending requests expire after seven days; the backend runs an expiry sweep at startup and once per minute.
 - Swap responses include participant names and book details only; they do not include participant contact details or locations.
 
+## Match suggestions
+
+- `GET /api/v1/matches?radius=` requires authentication and reuses nearby book discovery.
+- Matching compares wishlist title, author, and genre fields against available book title, author, and genre using case-insensitive exact or contained-value comparisons.
+- A match is `DIRECT` only when both users have available reciprocal matches; otherwise it is `ONE_WAY`. Blocked users are excluded in both directions.
+
 ## Test and lint setup
 
 - Backend tests use Node's built-in test runner through `tsx`: `npm test`.

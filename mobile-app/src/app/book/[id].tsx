@@ -30,7 +30,15 @@ const DARK = "#0a1122";
 
 export default function BookDetailsRoute() {
   const router = useRouter();
-  const { id: rawId } = useLocalSearchParams<{ id: string }>();
+  const {
+    id: rawId,
+    offeredBookId,
+    openRequest,
+  } = useLocalSearchParams<{
+    id: string;
+    offeredBookId?: string;
+    openRequest?: string;
+  }>();
   const id = Number(rawId);
   const invalidId = !Number.isInteger(id) || id <= 0;
   const book = useBooksStore((state) => state.selectedBook);
@@ -87,6 +95,21 @@ export default function BookDetailsRoute() {
 
   const currentBook = book?.id === id ? book : null;
   const isOwner = currentBook?.userId === userId;
+  useEffect(() => {
+    if (openRequest !== "true" || !currentBook || isOwner) return;
+    const offeredId = Number(offeredBookId);
+    setSelectedOfferId(
+      Number.isSafeInteger(offeredId) && offeredId > 0 ? offeredId : null,
+    );
+    setRequestModalVisible(true);
+    void fetchMyBooks().catch((loadError: unknown) => {
+      Toast.show({
+        type: "error",
+        text1: "Couldn't load your available books",
+        text2: getAuthErrorMessage(loadError),
+      });
+    });
+  }, [currentBook, fetchMyBooks, isOwner, offeredBookId, openRequest]);
   const isOnWishlist = currentBook
     ? wishlistItems.some(
         (item) =>

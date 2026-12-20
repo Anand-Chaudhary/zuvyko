@@ -32,9 +32,25 @@ model User {
   wishlistItems WishlistItem[]
   outgoingSwapRequests SwapRequest[] @relation("SwapRequester")
   incomingSwapRequests SwapRequest[] @relation("SwapOwner")
+  blockedUsers         Block[] @relation("BlockedUsers")
+  blockingUsers        Block[] @relation("BlockingUsers")
 
   @@index([latitude, longitude])
   @@map("users")
+}
+
+model Block {
+  id        Int      @id @default(autoincrement())
+  blockerId Int      @map("blocker_id")
+  blockedId Int      @map("blocked_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  blocker User @relation("BlockingUsers", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlockedUsers", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("blocks")
 }
 
 model Otp {

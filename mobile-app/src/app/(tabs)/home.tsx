@@ -28,6 +28,8 @@ import { useBooksStore } from "@/store/books.store";
 import type { Book } from "@/types/books.types";
 import { useAuthStore } from "@/store/auth.store";
 import { useWishlistStore } from "@/store/wishlist.store";
+import { matchesApi } from "@/services/api/matches.api";
+import type { MatchSuggestion } from "@/types/matches.types";
 
 const CATEGORIES = [
   { label: "School textbooks", icon: "school-outline" },
@@ -263,6 +265,8 @@ export default function HomeScreen() {
   const [radius, setRadius] = useState(5);
   const [savingWishlistBookId, setSavingWishlistBookId] = useState<number | null>(null);
   const [notificationsVisible, setNotificationsVisible] = useState(false);
+  const [matches, setMatches] = useState<MatchSuggestion[]>([]);
+  const [isLoadingMatches, setIsLoadingMatches] = useState(false);
 
   const isOnWishlist = (book: Book) =>
     wishlistItems.some(
@@ -316,9 +320,24 @@ export default function HomeScreen() {
     }
   }, [fetchBooks, radius]);
 
+  const loadMatches = useCallback(async () => {
+    setIsLoadingMatches(true);
+    try {
+      setMatches(await matchesApi.getMatches(radius));
+    } catch {
+      setMatches([]);
+    } finally {
+      setIsLoadingMatches(false);
+    }
+  }, [radius]);
+
   useEffect(() => {
     void loadBooks();
   }, [loadBooks]);
+
+  useEffect(() => {
+    void loadMatches();
+  }, [loadMatches]);
 
   useEffect(() => {
     if (!token || user) {
@@ -369,6 +388,7 @@ export default function HomeScreen() {
     setRefreshing(true);
     try {
       await loadBooks();
+      await loadMatches();
     } finally {
       setRefreshing(false);
     }
@@ -403,6 +423,21 @@ export default function HomeScreen() {
     router.push({
       pathname: "/book/[id]",
       params: { id: String(book.id) },
+    });
+  };
+
+  const openMatch = (match: MatchSuggestion) => {
+    const requestedBook = match.books[0];
+    if (!requestedBook) return;
+    router.push({
+      pathname: "/book/[id]",
+      params: {
+        id: String(requestedBook.id),
+        offeredBookId: match.offeredBooks[0]
+          ? String(match.offeredBooks[0].id)
+          : "",
+        openRequest: "true",
+      },
     });
   };
 
@@ -528,6 +563,50 @@ export default function HomeScreen() {
             ))}
           </View>
         </View>
+
+        <Section>
+          <SectionHeader title="Matches for you" />
+          {isLoadingMatches ? (
+            <ActivityIndicator size="small" color={DARK} />
+          ) : matches.length ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ paddingHorizontal: 24, gap: 12 }}
+            >
+              {matches.slice(0, 8).map((match) => {
+                const requestedBook = match.books[0];
+                return (
+                  <Pressable
+                    key={match.user.id}
+                    onPress={() => openMatch(match)}
+                    accessibilityRole="button"
+                    className="w-64 rounded-2xl border border-zinc-200 bg-white p-4"
+                  >
+                    <View className="mb-3 flex-row items-center justify-between">
+                      <Text className="text-base font-bold text-primary">
+                        {match.user.firstName} {match.user.lastName}
+                      </Text>
+                      <Text className="rounded-full bg-secondary px-2 py-1 text-xs font-semibold text-primary">
+                        {match.type === "DIRECT" ? "Direct" : "One-way"}
+                      </Text>
+                    </View>
+                    <Text className="text-sm text-zinc-600" numberOfLines={2}>
+                      {requestedBook?.title} by {requestedBook?.author}
+                    </Text>
+                    <Text className="mt-2 text-xs font-medium text-zinc-400">
+                      {match.distanceKm} km away
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : (
+            <Text className="px-6 text-sm text-zinc-500">
+              No matches found nearby yet.
+            </Text>
+          )}
+        </Section>
 
         {/* Categories */}
         <Section>
