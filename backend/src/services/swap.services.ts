@@ -12,10 +12,10 @@ const OPEN_STATUSES = [SwapStatus.PENDING, SwapStatus.ACCEPTED]
 
 const swapInclude = {
   requester: {
-    select: { id: true, firstName: true, lastName: true },
+    select: { id: true, firstName: true, lastName: true, address: true },
   },
   owner: {
-    select: { id: true, firstName: true, lastName: true },
+    select: { id: true, firstName: true, lastName: true, address: true },
   },
   requestedBook: {
     select: {
@@ -46,6 +46,41 @@ const swapInclude = {
 
 type SwapWithRelations = Prisma.SwapRequestGetPayload<{ include: typeof swapInclude }>
 type Transaction = Prisma.TransactionClient
+
+function sanitizeSwapForUser(request: SwapWithRelations, userId: number) {
+  const requester = request.requester
+  const owner = request.owner
+  const requesterAddress = requester.address
+  const ownerAddress = owner.address
+
+  const sanitizedRequester = {
+    id: requester.id,
+    firstName: requester.firstName,
+    lastName: requester.lastName,
+  }
+  const sanitizedOwner = {
+    id: owner.id,
+    firstName: owner.firstName,
+    lastName: owner.lastName,
+  }
+
+  const { requester: _requester, owner: _owner, ...swap } = request as typeof request & {
+    requester: typeof requester
+    owner: typeof owner
+  }
+  return {
+    ...swap,
+    requester: sanitizedRequester,
+    owner: sanitizedOwner,
+    ...(request.status === SwapStatus.ACCEPTED
+      ? {
+          meetingDetails: {
+            address: userId === request.requesterId ? ownerAddress : requesterAddress,
+          },
+        }
+      : {}),
+  }
+}
 
 export interface ListSwapRequestsInput {
   box: unknown
@@ -248,6 +283,18 @@ export async function createSwapRequest(userId: number, input: unknown) {
     if (requestedBook.status !== BookStatus.AVAILABLE) {
       throw new ApiError(409, 'This book is no longer available')
     }
+    const block = await tx.block.findFirst({
+      where: {
+        OR: [
+          { blockerId: userId, blockedId: requestedBook.userId },
+          { blockerId: requestedBook.userId, blockedId: userId },
+        ],
+      },
+      select: { id: true },
+    })
+    if (block) {
+      throw new ApiError(403, 'You cannot send a swap request to this user')
+    }
 
     if (data.offeredBookId !== null) {
       if (data.offeredBookId === data.requestedBookId) {
@@ -279,7 +326,7 @@ export async function createSwapRequest(userId: number, input: unknown) {
     }
 
     const now = new Date()
-    return tx.swapRequest.create({
+    const created = await tx.swapRequest.create({
       data: {
         requesterId: userId,
         ownerId: requestedBook.userId,
@@ -290,6 +337,7 @@ export async function createSwapRequest(userId: number, input: unknown) {
       },
       include: swapInclude,
     })
+    return created
   })
 
   await sendPushToUser(
@@ -298,14 +346,14 @@ export async function createSwapRequest(userId: number, input: unknown) {
     'Someone wants to swap a book with you.',
     { type: 'swap_request', swapId: created.id },
   )
-  return created
+  return sanitizeSwapForUser(created, userId)
 }
 
 export async function getSwapRequests(userId: number, input: ListSwapRequestsInput) {
   const { box, status } = parseListQuery(input)
   await expirePendingSwapRequests()
 
-  return prisma.swapRequest.findMany({
+  const requests = await prisma.swapRequest.findMany({
     where: {
       ...(box === 'incoming' ? { ownerId: userId } : { requesterId: userId }),
       ...(status ? { status } : {}),
@@ -313,6 +361,7 @@ export async function getSwapRequests(userId: number, input: ListSwapRequestsInp
     include: swapInclude,
     orderBy: { createdAt: 'desc' },
   })
+  return requests.map((request) => sanitizeSwapForUser(request, userId))
 }
 
 export async function getSwapRequestById(userId: number, id: number) {
@@ -327,7 +376,7 @@ export async function getSwapRequestById(userId: number, id: number) {
   if (!request) {
     throw new ApiError(404, 'Swap request not found')
   }
-  return request
+  return sanitizeSwapForUser(request, userId)
 }
 
 export async function acceptSwapRequest(userId: number, id: number) {
@@ -397,7 +446,7 @@ export async function acceptSwapRequest(userId: number, id: number) {
     'A swap request has been accepted. You can now chat.',
     { type: 'swap_accepted', swapId: result.id },
   )
-  return result
+  return sanitizeSwapForUser(result, userId)
 }
 
 export async function declineSwapRequest(userId: number, id: number) {
@@ -436,7 +485,7 @@ export async function declineSwapRequest(userId: number, id: number) {
     'A swap request has been declined.',
     { type: 'swap_declined', swapId: result.id },
   )
-  return result
+  return sanitizeSwapForUser(result, userId)
 }
 
 export async function cancelSwapRequest(userId: number, id: number) {
@@ -488,11 +537,11 @@ export async function cancelSwapRequest(userId: number, id: number) {
   if (!result) {
     throw new ApiError(409, 'This request has expired')
   }
-  return result
+  return sanitizeSwapForUser(result, userId)
 }
 
 export async function completeSwapRequest(userId: number, id: number) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     await lockSwap(tx, id)
     const request = await getSwapForUpdate(tx, id)
     const isRequester = request.requesterId === userId
@@ -551,6 +600,7 @@ export async function completeSwapRequest(userId: number, id: number) {
       include: swapInclude,
     })
   })
+  return sanitizeSwapForUser(result, userId)
 }
 
 export async function expirePendingSwapRequests(now = new Date()) {

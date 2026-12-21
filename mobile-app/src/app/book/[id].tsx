@@ -25,6 +25,7 @@ import { useBooksStore } from "@/store/books.store";
 import { useAuthStore } from "@/store/auth.store";
 import { useSwapsStore } from "@/store/swaps.store";
 import { useWishlistStore } from "@/store/wishlist.store";
+import { safetyApi } from "@/services/api/safety.api";
 
 const DARK = "#0a1122";
 
@@ -176,6 +177,79 @@ export default function BookDetailsRoute() {
     } finally {
       setIsSavingToWishlist(false);
     }
+  };
+
+  const blockListedUser = () => {
+    if (!currentBook?.user) return;
+    Alert.alert(
+      "Block this user?",
+      "They will no longer appear in discoveries and cannot send swap requests or messages.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Block",
+          style: "destructive",
+          onPress: () => {
+            void safetyApi.blockUser(currentBook.user!.id)
+              .then(() => Toast.show({ type: "success", text1: "User blocked" }))
+              .catch((blockError) =>
+                Toast.show({
+                  type: "error",
+                  text1: "Couldn't block user",
+                  text2: getAuthErrorMessage(blockError),
+                }),
+              );
+          },
+        },
+      ],
+    );
+  };
+
+  const reportListedUser = () => {
+    if (!currentBook?.user) return;
+    Alert.alert(
+      "Report this listing?",
+      "Choose a reason for the report.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Inappropriate",
+          onPress: () => {
+            void safetyApi.reportUser({
+              targetUserId: currentBook.user!.id,
+              bookId: currentBook.id,
+              reason: "Inappropriate listing",
+            })
+              .then(() => Toast.show({ type: "success", text1: "Report submitted" }))
+              .catch((reportError) =>
+                Toast.show({
+                  type: "error",
+                  text1: "Couldn't submit report",
+                  text2: getAuthErrorMessage(reportError),
+                }),
+              );
+          },
+        },
+        {
+          text: "Suspicious",
+          onPress: () => {
+            void safetyApi.reportUser({
+              targetUserId: currentBook.user!.id,
+              bookId: currentBook.id,
+              reason: "Suspicious activity",
+            })
+              .then(() => Toast.show({ type: "success", text1: "Report submitted" }))
+              .catch((reportError) =>
+                Toast.show({
+                  type: "error",
+                  text1: "Couldn't submit report",
+                  text2: getAuthErrorMessage(reportError),
+                }),
+              );
+          },
+        },
+      ],
+    );
   };
 
   const confirmDelete = () => {
@@ -343,6 +417,27 @@ export default function BookDetailsRoute() {
                 {isOnWishlist ? "On your wishlist" : isLoadingWishlist ? "Checking wishlist..." : "Want this"}
               </Text>
             </Pressable>
+          ) : null}
+
+          {!isOwner ? (
+            <View className="flex-row gap-3">
+              <Pressable
+                onPress={blockListedUser}
+                accessibilityRole="button"
+                className="min-h-11 flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-4"
+              >
+                <Ionicons name="ban-outline" size={17} color="#71717a" />
+                <Text className="font-semibold text-zinc-700">Block user</Text>
+              </Pressable>
+              <Pressable
+                onPress={reportListedUser}
+                accessibilityRole="button"
+                className="min-h-11 flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4"
+              >
+                <Ionicons name="flag-outline" size={17} color="#dc2626" />
+                <Text className="font-semibold text-red-600">Report</Text>
+              </Pressable>
+            </View>
           ) : null}
 
           {currentBook.description ? (

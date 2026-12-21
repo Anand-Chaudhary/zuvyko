@@ -40,6 +40,7 @@ export type SwapRequest = {
   requestedBook: SwapBook;
   offeredBook: SwapBook | null;
   conversation?: { id: number } | null;
+  meetingDetails?: { address: string | null } | null;
 };
 
 export type CreateSwapRequest = {

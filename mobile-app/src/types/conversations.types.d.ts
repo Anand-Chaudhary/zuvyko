@@ -22,6 +22,7 @@ export type ChatSwap = {
   owner: ChatParticipant;
   requestedBook: ChatBook;
   offeredBook: ChatBook | null;
+  meetingDetails?: { address: string | null } | null;
 };
 
 export type ChatMessage = {

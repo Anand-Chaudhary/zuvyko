@@ -99,6 +99,18 @@ export async function getNearbyBooks(userId: number, query: GetNearbyBooksQuery 
   const cursorFilter = cursor
     ? Prisma.sql`AND b.id < ${cursor}`
     : Prisma.empty
+  const blocks = await prisma.block.findMany({
+    where: {
+      OR: [{ blockerId: userId }, { blockedId: userId }],
+    },
+    select: { blockerId: true, blockedId: true },
+  })
+  const blockedIds = [...new Set(blocks.map((block) =>
+    block.blockerId === userId ? block.blockedId : block.blockerId,
+  ))]
+  const blockFilter = blockedIds.length > 0
+    ? Prisma.sql`AND u.id NOT IN (${Prisma.join(blockedIds)})`
+    : Prisma.empty
   const searchFilter = search
     ? Prisma.sql`AND (b.title LIKE ${`%${search}%`} OR b.author LIKE ${`%${search}%`})`
     : Prisma.empty
@@ -138,6 +150,7 @@ export async function getNearbyBooks(userId: number, query: GetNearbyBooksQuery 
       AND b.user_id <> ${userId}
       AND u.latitude IS NOT NULL
       AND u.longitude IS NOT NULL
+      ${blockFilter}
       AND u.latitude BETWEEN ${box.minLat} AND ${box.maxLat}
       AND ${longitudeFilter}
       ${searchFilter}

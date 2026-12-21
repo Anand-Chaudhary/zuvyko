@@ -37,6 +37,8 @@ model User {
   blockingUsers        Block[] @relation("BlockingUsers")
   sentMessages         Message[] @relation("MessageSender")
   pushTokens           PushToken[]
+  reportsMade          Report[] @relation("ReportReporter")
+  reportsReceived      Report[] @relation("ReportTarget")
 
   @@index([latitude, longitude])
   @@map("users")
@@ -95,6 +97,34 @@ model PushToken {
 
   @@index([userId])
   @@map("push_tokens")
+}
+
+model Report {
+  id          Int          @id @default(autoincrement())
+  reporterId  Int          @map("reporter_id")
+  targetUserId Int         @map("target_user_id")
+  bookId      Int?         @map("book_id")
+  messageId   Int?         @map("message_id")
+  reason      String
+  details     String?      @db.Text
+  status      ReportStatus @default(PENDING)
+  createdAt   DateTime     @default(now()) @map("created_at")
+
+  reporter User @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetUser User @relation("ReportTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+
+  @@index([reporterId])
+  @@index([targetUserId])
+  @@index([bookId])
+  @@index([messageId])
+  @@map("reports")
+}
+
+enum ReportStatus {
+  PENDING
+  REVIEWED
+  ACTIONED
+  DISMISSED
 }
 
 model Otp {

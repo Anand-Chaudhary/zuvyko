@@ -61,6 +61,7 @@ function installPrismaMock(books: TestBook[], swaps: TestSwap[] = []) {
     swapUpdate: client.swapRequest.update,
     swapUpdateMany: client.swapRequest.updateMany,
     conversationCreate: client.conversation.create,
+    blockFindFirst: client.block.findFirst,
   }
 
   const matchesCondition = (value: unknown, condition: unknown): boolean => {
@@ -100,8 +101,8 @@ function installPrismaMock(books: TestBook[], swaps: TestSwap[] = []) {
     const offeredBook = swap.offeredBookId === null ? null : bookRows.get(swap.offeredBookId) ?? null
     return {
       ...swap,
-      requester: { id: swap.requesterId, firstName: `User ${swap.requesterId}`, lastName: 'Reader' },
-      owner: { id: swap.ownerId, firstName: `User ${swap.ownerId}`, lastName: 'Reader' },
+      requester: { id: swap.requesterId, firstName: `User ${swap.requesterId}`, lastName: 'Reader', address: `Address ${swap.requesterId}` },
+      owner: { id: swap.ownerId, firstName: `User ${swap.ownerId}`, lastName: 'Reader', address: `Address ${swap.ownerId}` },
       requestedBook: requestedBook ? { ...requestedBook } : null,
       offeredBook: offeredBook ? { ...offeredBook } : null,
       conversation: conversations.has(swap.id)
@@ -221,6 +222,7 @@ function installPrismaMock(books: TestBook[], swaps: TestSwap[] = []) {
     conversations.set(data.swapRequestId, conversation)
     return conversation
   }
+  client.block.findFirst = async () => null
 
   return {
     books: bookRows,
@@ -238,6 +240,7 @@ function installPrismaMock(books: TestBook[], swaps: TestSwap[] = []) {
       client.swapRequest.update = originals.swapUpdate
       client.swapRequest.updateMany = originals.swapUpdateMany
       client.conversation.create = originals.conversationCreate
+      client.block.findFirst = originals.blockFindFirst
     },
   }
 }
@@ -332,6 +335,8 @@ test('only participants can read swap request details and lists are scoped', asy
     const detail = await getSwapRequestById(1, 10)
     assert.equal(detail.requestedBook.title, 'Book 1')
     assert.equal('email' in detail.owner, false)
+    assert.equal('address' in detail.owner, false)
+    assert.equal(detail.meetingDetails, undefined)
     assert.equal((await getSwapRequests(1, { box: 'outgoing' })).length, 1)
     assert.equal((await getSwapRequests(1, { box: 'incoming' })).length, 0)
     await assert.rejects(
@@ -368,6 +373,7 @@ test('accept reserves both books and declines other pending requests sharing eit
   try {
     const accepted = await acceptSwapRequest(2, 10)
     assert.equal(accepted.status, SwapStatus.ACCEPTED)
+    assert.equal(accepted.meetingDetails?.address, 'Address 1')
     assert.equal(db.books.get(1)?.status, BookStatus.RESERVED)
     assert.equal(db.books.get(2)?.status, BookStatus.RESERVED)
     assert.equal(db.swaps.get(11)?.status, SwapStatus.DECLINED)

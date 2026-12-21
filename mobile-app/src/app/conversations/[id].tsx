@@ -181,6 +181,20 @@ export default function ConversationRoute() {
         </View>
       ) : null}
 
+      {swap?.status === "ACCEPTED" ? (
+        <View className="gap-1 border-b border-amber-200 bg-amber-50 px-4 py-3">
+          <Text className="text-xs font-bold text-amber-800">Safety reminder</Text>
+          <Text className="text-xs leading-4 text-amber-800">
+            Meet in a public place and tell someone you trust before the swap.
+          </Text>
+          {swap.meetingDetails?.address ? (
+            <Text className="mt-1 text-xs font-medium text-amber-900">
+              Meeting address: {swap.meetingDetails.address}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
         <FlatList
           inverted
           data={[...messages].reverse()}

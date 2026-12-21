@@ -15,8 +15,8 @@ const conversationInclude = {
       status: true,
       requesterId: true,
       ownerId: true,
-      requester: { select: { id: true, firstName: true, lastName: true } },
-      owner: { select: { id: true, firstName: true, lastName: true } },
+      requester: { select: { id: true, firstName: true, lastName: true, address: true } },
+      owner: { select: { id: true, firstName: true, lastName: true, address: true } },
       requestedBook: { select: { id: true, title: true, author: true, imageUrl: true } },
       offeredBook: { select: { id: true, title: true, author: true, imageUrl: true } },
     },
@@ -95,18 +95,44 @@ export async function getConversations(userId: number) {
     orderBy: { updatedAt: 'desc' },
   })
 
-  return Promise.all(conversations.map(async (conversation) => ({
-    id: conversation.id,
-    swapRequest: conversation.swapRequest,
-    lastMessage: conversation.messages[0] ?? null,
-    unreadCount: await prisma.message.count({
-      where: {
-        conversationId: conversation.id,
-        senderId: { not: userId },
-        readAt: null,
+  return Promise.all(conversations.map(async (conversation) => {
+    const swap = conversation.swapRequest
+    const requesterAddress = swap.requester.address
+    const ownerAddress = swap.owner.address
+    const requester = {
+      id: swap.requester.id,
+      firstName: swap.requester.firstName,
+      lastName: swap.requester.lastName,
+    }
+    const owner = {
+      id: swap.owner.id,
+      firstName: swap.owner.firstName,
+      lastName: swap.owner.lastName,
+    }
+    return {
+      id: conversation.id,
+      swapRequest: {
+        ...swap,
+        requester,
+        owner,
+        ...(swap.status === SwapStatus.ACCEPTED
+          ? {
+              meetingDetails: {
+                address: userId === swap.requesterId ? ownerAddress : requesterAddress,
+              },
+            }
+          : {}),
       },
-    }),
-  })))
+      lastMessage: conversation.messages[0] ?? null,
+      unreadCount: await prisma.message.count({
+        where: {
+          conversationId: conversation.id,
+          senderId: { not: userId },
+          readAt: null,
+        },
+      }),
+    }
+  }))
 }
 
 export async function getConversationMessages(
