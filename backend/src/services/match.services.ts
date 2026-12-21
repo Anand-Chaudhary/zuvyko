@@ -1,6 +1,7 @@
 import prisma, { BookStatus } from '../lib/prisma'
 import { ApiError } from '../utils/error'
 import { getNearbyBooks, type GetNearbyBooksQuery } from './book.services'
+import { sendPushToUser } from './push.services'
 
 type WishlistMatchInput = {
   title?: string | null
@@ -123,9 +124,18 @@ export async function getMatches(userId: number, query: GetNearbyBooksQuery = {}
     }
   }))
 
-  return {
-    matches: matches
+  const filteredMatches = matches
       .filter((match): match is NonNullable<typeof match> => match !== null)
-      .sort((left, right) => left.distanceKm - right.distanceKm),
+      .sort((left, right) => left.distanceKm - right.distanceKm)
+
+  if (filteredMatches.length > 0) {
+    await sendPushToUser(
+      userId,
+      'New match',
+      'There are people nearby with books you might want.',
+      { type: 'new_match' },
+    )
   }
+
+  return { matches: filteredMatches }
 }

@@ -1,6 +1,7 @@
 import prisma, { SwapStatus } from '../lib/prisma'
 import { publishConversationMessage } from '../lib/chat-ws'
 import { ApiError } from '../utils/error'
+import { sendPushToUser } from './push.services'
 
 const MESSAGE_MAX_LENGTH = 2000
 const RATE_LIMIT_WINDOW_MS = 60_000
@@ -178,6 +179,16 @@ export async function sendConversationMessage(userId: number, conversationId: nu
     return created
   })
   publishConversationMessage(conversationId, message)
+  const recipientId =
+    conversation.swapRequest.requesterId === userId
+      ? conversation.swapRequest.ownerId
+      : conversation.swapRequest.requesterId
+  await sendPushToUser(
+    recipientId,
+    'New message',
+    'You received a new message in Zuvyko.',
+    { type: 'new_message', conversationId },
+  )
   return message
 }
 

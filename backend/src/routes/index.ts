@@ -6,6 +6,7 @@ import wishlistRouter from './wishlist.routes'
 import swapRouter from './swap.routes'
 import matchRouter from './match.routes'
 import conversationRouter from './conversation.routes'
+import pushRouter from './push.routes'
 import { authMiddleware } from '../middleware/auth.middleware'
 import { updateLocation } from '../controllers/auth.controller'
 
@@ -18,6 +19,8 @@ router.use('/wishlist', wishlistRouter)
 router.use('/swaps', swapRouter)
 router.use('/matches', matchRouter)
 router.use('/conversations', conversationRouter)
+router.use('/push-tokens', pushRouter)
+router.use('/notifications/push-tokens', pushRouter)
 router.patch('/me/location', authMiddleware, updateLocation)
 
 export default router

@@ -4,6 +4,7 @@ import {
   Image,
   Pressable,
   ScrollView,
+  Switch,
   Text,
   View,
 } from "react-native";
@@ -14,6 +15,7 @@ import Toast from "react-native-toast-message";
 
 import { getAuthErrorMessage, getProfileImageUrl } from "@/services/api/auth.api";
 import { useAuthStore } from "@/store/auth.store";
+import { pushApi } from "@/services/api/push.api";
 
 export default function ProfileRoute() {
   const router = useRouter();
@@ -21,6 +23,8 @@ export default function ProfileRoute() {
   const fetchProfile = useAuthStore((state) => state.fetchProfile);
   const [isLoading, setIsLoading] = useState(!user);
   const [error, setError] = useState<string | null>(null);
+  const [pushEnabled, setPushEnabled] = useState(true);
+  const [isUpdatingPush, setIsUpdatingPush] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -50,6 +54,34 @@ export default function ProfileRoute() {
       active = false;
     };
   }, [fetchProfile]);
+
+  useEffect(() => {
+    let active = true;
+    pushApi.getSetting()
+      .then((setting) => {
+        if (active) setPushEnabled(setting.pushEnabled);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const updatePushSetting = async (enabled: boolean) => {
+    setIsUpdatingPush(true);
+    try {
+      const setting = await pushApi.setSetting(enabled);
+      setPushEnabled(setting.pushEnabled);
+    } catch (pushError) {
+      Toast.show({
+        type: "error",
+        text1: "Couldn't update notifications",
+        text2: getAuthErrorMessage(pushError),
+      });
+    } finally {
+      setIsUpdatingPush(false);
+    }
+  };
 
   const profileImageUrl = getProfileImageUrl(user?.profileImageUrl);
   const initials =
@@ -131,6 +163,20 @@ export default function ProfileRoute() {
                   ? new Date(user.dateOfBirth).toLocaleDateString()
                   : "Not provided"
               }
+            />
+          </View>
+
+          <View className="flex-row items-center justify-between rounded-2xl border border-zinc-200 bg-white px-4 py-3">
+            <View className="flex-1 gap-1 pr-4">
+              <Text className="text-sm font-semibold text-primary">Push notifications</Text>
+              <Text className="text-xs text-zinc-500">
+                Swap updates, matches and new messages
+              </Text>
+            </View>
+            <Switch
+              value={pushEnabled}
+              disabled={isUpdatingPush}
+              onValueChange={(enabled) => void updatePushSetting(enabled)}
             />
           </View>
 

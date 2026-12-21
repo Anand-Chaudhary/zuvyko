@@ -2,6 +2,8 @@ import { create } from "zustand";
 
 import { useAuth } from "@/hooks/use-auth";
 import { authApi } from "@/services/api/auth.api";
+import { pushApi } from "@/services/api/push.api";
+import * as SecureStore from "expo-secure-store";
 import type {
   AuthUser,
   LoginRequest,
@@ -88,6 +90,9 @@ export const useAuthStore = create<AuthStore>((set) => ({
 
   logout: async () => {
     try {
+      const pushToken = await SecureStore.getItemAsync("pushToken");
+      await pushApi.remove(pushToken ?? undefined);
+      await SecureStore.deleteItemAsync("pushToken");
       await authApi.logout();
     } finally {
       set({

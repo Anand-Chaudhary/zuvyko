@@ -4,6 +4,7 @@ import prisma, {
   SwapStatus,
 } from '../lib/prisma'
 import { ApiError } from '../utils/error'
+import { sendPushToUser } from './push.services'
 
 const REQUEST_EXPIRY_DAYS = 7
 const MAX_MESSAGE_LENGTH = 1000
@@ -228,7 +229,7 @@ async function releaseBook(tx: Transaction, bookId: number): Promise<void> {
 export async function createSwapRequest(userId: number, input: unknown) {
   const data = parseCreateInput(input)
 
-  return prisma.$transaction(async (tx) => {
+  const created = await prisma.$transaction(async (tx) => {
     await lockBooks(
       tx,
       [data.requestedBookId, ...(data.offeredBookId ? [data.offeredBookId] : [])],
@@ -290,6 +291,14 @@ export async function createSwapRequest(userId: number, input: unknown) {
       include: swapInclude,
     })
   })
+
+  await sendPushToUser(
+    created.ownerId,
+    'New swap request',
+    'Someone wants to swap a book with you.',
+    { type: 'swap_request', swapId: created.id },
+  )
+  return created
 }
 
 export async function getSwapRequests(userId: number, input: ListSwapRequestsInput) {
@@ -382,6 +391,12 @@ export async function acceptSwapRequest(userId: number, id: number) {
   if (!result) {
     throw new ApiError(409, 'This request has expired')
   }
+  await sendPushToUser(
+    result.requesterId,
+    'Swap request accepted',
+    'A swap request has been accepted. You can now chat.',
+    { type: 'swap_accepted', swapId: result.id },
+  )
   return result
 }
 
@@ -415,6 +430,12 @@ export async function declineSwapRequest(userId: number, id: number) {
   if (!result) {
     throw new ApiError(409, 'This request has expired')
   }
+  await sendPushToUser(
+    result.requesterId,
+    'Swap request declined',
+    'A swap request has been declined.',
+    { type: 'swap_declined', swapId: result.id },
+  )
   return result
 }
 

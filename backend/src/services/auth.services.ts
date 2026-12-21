@@ -362,6 +362,10 @@ export async function refreshToken(currentToken?: string): Promise<AuthResponseD
   return { user, token }
 }
 
+export async function logout(userId: number) {
+  await prisma.pushToken.deleteMany({ where: { userId } })
+}
+
 export async function getProfile(userId: number) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
