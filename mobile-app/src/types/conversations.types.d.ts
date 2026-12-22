@@ -29,15 +29,30 @@ export type ChatMessage = {
   id: number;
   conversationId: number;
   senderId: number;
+  replyToId: number | null;
   body: string;
   createdAt: string;
+  editedAt: string | null;
+  deletedAt: string | null;
   readAt: string | null;
+  sender: ChatParticipant;
+  replyTo: ChatMessageReference | null;
+};
+
+export type ChatMessageReference = {
+  id: number;
+  senderId: number;
+  body: string;
+  deletedAt: string | null;
   sender: ChatParticipant;
 };
 
 export type ChatConversation = {
   id: number;
   swapRequest: ChatSwap;
-  lastMessage: Pick<ChatMessage, "id" | "senderId" | "body" | "createdAt" | "readAt"> | null;
+  lastMessage: Pick<
+    ChatMessage,
+    "id" | "senderId" | "body" | "createdAt" | "readAt" | "deletedAt"
+  > | null;
   unreadCount: number;
 };

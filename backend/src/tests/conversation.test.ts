@@ -4,6 +4,8 @@ import prisma, { SwapStatus } from '../lib/prisma'
 import { ApiError } from '../utils/error'
 import {
   getConversationMessages,
+  deleteConversationMessage,
+  editConversationMessage,
   markConversationRead,
   sendConversationMessage,
 } from '../services/conversation.services'
@@ -29,7 +31,11 @@ function installConversationMock() {
     senderId: id % 2 ? 7 : 8,
     body: `message ${id}`,
     createdAt: new Date(id * 1000),
+    replyToId: null,
+    editedAt: null,
+    deletedAt: null,
     readAt: null,
+    replyTo: null,
     sender: {
       id: id % 2 ? 7 : 8,
       firstName: id % 2 ? 'Alex' : 'Sam',
@@ -40,6 +46,8 @@ function installConversationMock() {
     conversationFindFirst: client.conversation.findFirst,
     transaction: client.$transaction,
     messageFindMany: client.message.findMany,
+    messageFindFirst: client.message.findFirst,
+    messageFindUnique: client.message.findUnique,
     messageCreate: client.message.create,
     messageUpdateMany: client.message.updateMany,
     blockFindFirst: client.block.findFirst,
@@ -65,24 +73,52 @@ function installConversationMock() {
       )
       .sort((left, right) => right.id - left.id)
       .slice(0, take)
+  client.message.findFirst = async ({ where }: any) =>
+    messages.find((message) =>
+      message.id === where.id &&
+      message.conversationId === where.conversationId &&
+      (where.deletedAt === undefined || message.deletedAt === where.deletedAt),
+    ) ?? null
+  client.message.findUnique = async ({ where }: any) =>
+    messages.find((message) => message.id === where.id) ?? null
   client.message.create = async ({ data, include }: any) => {
     const message = {
       id: Math.max(...messages.map((item) => item.id)) + 1,
       ...data,
       createdAt: new Date(),
+      replyToId: data.replyToId ?? null,
+      editedAt: null,
+      deletedAt: null,
       readAt: null,
+      replyTo: data.replyToId
+        ? messages.find((item) => item.id === data.replyToId) ?? null
+        : null,
       sender: { id: data.senderId, firstName: 'Alex', lastName: 'Reader' },
     }
     messages.push(message)
     return message
   }
-  client.message.updateMany = async ({ where }: any) => ({
-    count: messages.filter((message) =>
-      message.conversationId === where.conversationId &&
-      message.senderId !== where.senderId.not &&
-      message.readAt === where.readAt,
-    ).length,
-  })
+  client.message.updateMany = async ({ where, data }: any) => {
+    if (where.readAt !== undefined) {
+      return {
+        count: messages.filter((message) =>
+          message.conversationId === where.conversationId &&
+          message.senderId !== where.senderId.not &&
+          message.readAt === where.readAt,
+        ).length,
+      }
+    }
+
+    const message = messages.find((item) =>
+      item.id === where.id &&
+      item.conversationId === where.conversationId &&
+      item.senderId === where.senderId &&
+      item.deletedAt === where.deletedAt,
+    )
+    if (!message) return { count: 0 }
+    Object.assign(message, data)
+    return { count: 1 }
+  }
   client.block.findFirst = async () => blocked ? { id: 1 } : null
   client.conversation.update = async () => baseConversation
 
@@ -98,6 +134,8 @@ function installConversationMock() {
       client.conversation.findFirst = originals.conversationFindFirst
       client.$transaction = originals.transaction
       client.message.findMany = originals.messageFindMany
+      client.message.findFirst = originals.messageFindFirst
+      client.message.findUnique = originals.messageFindUnique
       client.message.create = originals.messageCreate
       client.message.updateMany = originals.messageUpdateMany
       client.block.findFirst = originals.blockFindFirst
@@ -189,6 +227,52 @@ test('message sends are rate-limited per user', async () => {
     await assert.rejects(
       () => sendConversationMessage(8, 44, { body: 'one more' }),
       (error: unknown) => error instanceof ApiError && error.status === 429,
+    )
+  } finally {
+    mock.restore()
+  }
+})
+
+test('message replies must reference an undeleted message in the same conversation', async () => {
+  const mock = installConversationMock()
+  try {
+    const sent = await sendConversationMessage(7, 44, {
+      body: 'A reply',
+      replyToId: 2,
+    })
+    assert.equal(sent.replyToId, 2)
+
+    await assert.rejects(
+      () => sendConversationMessage(7, 44, { body: 'Bad reply', replyToId: 99 }),
+      (error: unknown) => error instanceof ApiError && error.status === 404,
+    )
+    await assert.rejects(
+      () => sendConversationMessage(7, 44, { body: 'Bad reply', replyToId: 1.5 }),
+      (error: unknown) => error instanceof ApiError && error.status === 400,
+    )
+  } finally {
+    mock.restore()
+  }
+})
+
+test('only the author can edit or delete an undeleted message', async () => {
+  const mock = installConversationMock()
+  try {
+    const edited = await editConversationMessage(7, 44, 1, { body: '  corrected  ' })
+    assert.equal(edited.body, 'corrected')
+    assert.ok(edited.editedAt)
+
+    await assert.rejects(
+      () => editConversationMessage(8, 44, 1, { body: 'not mine' }),
+      (error: unknown) => error instanceof ApiError && error.status === 404,
+    )
+
+    const deleted = await deleteConversationMessage(7, 44, 1)
+    assert.equal(deleted.body, '')
+    assert.ok(deleted.deletedAt)
+    await assert.rejects(
+      () => editConversationMessage(7, 44, 1, { body: 'after delete' }),
+      (error: unknown) => error instanceof ApiError && error.status === 404,
     )
   } finally {
     mock.restore()

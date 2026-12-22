@@ -144,10 +144,14 @@ export function initializeChatWebSocket(server: http.Server) {
   return wsServer
 }
 
-export function publishConversationMessage(conversationId: number, message: unknown) {
+export function publishConversationMessage(
+  conversationId: number,
+  message: unknown,
+  type: 'message.new' | 'message.updated' | 'message.deleted' = 'message.new',
+) {
   const room = rooms.get(conversationId)
   if (!room) return
-  const payload = JSON.stringify({ type: 'message.new', conversationId, message })
+  const payload = JSON.stringify({ type, conversationId, message })
   for (const client of room) {
     if (client.readyState === WebSocket.OPEN) client.send(payload)
   }

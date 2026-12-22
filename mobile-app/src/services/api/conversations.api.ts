@@ -27,11 +27,39 @@ export const conversationsApi = {
     return readData(response.data, "Getting messages");
   },
 
-  sendMessage: async (conversationId: number, body: string): Promise<ChatMessage> => {
+  sendMessage: async (
+    conversationId: number,
+    body: string,
+    replyToId?: number,
+  ): Promise<ChatMessage> => {
     const response = await axiosInstance.post<
       ApiResponse<{ message: ChatMessage }>
-    >(`/conversations/${conversationId}/messages`, { body });
+    >(`/conversations/${conversationId}/messages`, {
+      body,
+      ...(replyToId === undefined ? {} : { replyToId }),
+    });
     return readData(response.data, "Sending message").message;
+  },
+
+  editMessage: async (
+    conversationId: number,
+    messageId: number,
+    body: string,
+  ): Promise<ChatMessage> => {
+    const response = await axiosInstance.patch<
+      ApiResponse<{ message: ChatMessage }>
+    >(`/conversations/${conversationId}/messages/${messageId}`, { body });
+    return readData(response.data, "Editing message").message;
+  },
+
+  deleteMessage: async (
+    conversationId: number,
+    messageId: number,
+  ): Promise<ChatMessage> => {
+    const response = await axiosInstance.delete<
+      ApiResponse<{ message: ChatMessage }>
+    >(`/conversations/${conversationId}/messages/${messageId}`);
+    return readData(response.data, "Deleting message").message;
   },
 
   markRead: async (conversationId: number): Promise<number> => {

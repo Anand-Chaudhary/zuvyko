@@ -101,7 +101,9 @@ export default function ChatsRoute() {
                     <Text className="text-xs text-zinc-400">{swap.status.toLowerCase()}</Text>
                   </View>
                   <Text className="text-sm text-zinc-500" numberOfLines={1}>
-                    {conversation.lastMessage?.body ?? `Swap: ${swap.requestedBook.title}`}
+                    {conversation.lastMessage?.deletedAt
+                      ? "Message deleted"
+                      : conversation.lastMessage?.body ?? `Swap: ${swap.requestedBook.title}`}
                   </Text>
                 </View>
                 {conversation.unreadCount > 0 ? (

@@ -24,6 +24,19 @@ const conversationInclude = {
   },
 } as const
 
+const messageInclude = {
+  sender: { select: { id: true, firstName: true, lastName: true } },
+  replyTo: {
+    select: {
+      id: true,
+      senderId: true,
+      body: true,
+      deletedAt: true,
+      sender: { select: { id: true, firstName: true, lastName: true } },
+    },
+  },
+} as const
+
 async function requireConversationParticipant(userId: number, conversationId: number) {
   const conversation = await prisma.conversation.findFirst({
     where: {
@@ -90,6 +103,7 @@ export async function getConversations(userId: number) {
           body: true,
           createdAt: true,
           readAt: true,
+          deletedAt: true,
         },
       },
     },
@@ -160,7 +174,7 @@ export async function getConversationMessages(
       conversationId,
       ...(cursor ? { id: { lt: cursor } } : {}),
     },
-    include: { sender: { select: { id: true, firstName: true, lastName: true } } },
+    include: messageInclude,
     orderBy: [{ id: 'desc' }],
     take: limit + 1,
   })
@@ -177,7 +191,8 @@ export async function sendConversationMessage(userId: number, conversationId: nu
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new ApiError(400, 'A request body is required')
   }
-  const body = (input as Record<string, unknown>).body
+  const request = input as Record<string, unknown>
+  const body = request.body
   if (typeof body !== 'string' || !body.trim()) {
     throw new ApiError(400, 'Message body is required')
   }
@@ -194,10 +209,34 @@ export async function sendConversationMessage(userId: number, conversationId: nu
   )
   checkMessageRateLimit(userId)
 
+  let replyToId: number | undefined
+  if (request.replyToId !== undefined && request.replyToId !== null) {
+    if (
+      typeof request.replyToId !== 'number' ||
+      !Number.isSafeInteger(request.replyToId) ||
+      request.replyToId <= 0
+    ) {
+      throw new ApiError(400, 'Invalid message to reply to')
+    }
+    replyToId = request.replyToId
+    const replyTarget = await prisma.message.findFirst({
+      where: { id: replyToId, conversationId, deletedAt: null },
+      select: { id: true },
+    })
+    if (!replyTarget) {
+      throw new ApiError(404, 'Message to reply to not found')
+    }
+  }
+
   const message = await prisma.$transaction(async (tx) => {
     const created = await tx.message.create({
-      data: { conversationId, senderId: userId, body: normalizedBody },
-      include: { sender: { select: { id: true, firstName: true, lastName: true } } },
+      data: {
+        conversationId,
+        senderId: userId,
+        body: normalizedBody,
+        ...(replyToId === undefined ? {} : { replyToId }),
+      },
+      include: messageInclude,
     })
     await tx.conversation.update({
       where: { id: conversationId },
@@ -219,6 +258,95 @@ export async function sendConversationMessage(userId: number, conversationId: nu
   structuredLog('info', 'chat', 'message_sent', {
     conversationId,
     messageId: message.id,
+    senderId: userId,
+  })
+  return message
+}
+
+export async function editConversationMessage(
+  userId: number,
+  conversationId: number,
+  messageId: number,
+  input: unknown,
+) {
+  await requireConversationParticipant(userId, conversationId)
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new ApiError(400, 'A request body is required')
+  }
+  const body = (input as Record<string, unknown>).body
+  if (typeof body !== 'string' || !body.trim()) {
+    throw new ApiError(400, 'Message body is required')
+  }
+  const normalizedBody = body.trim()
+  if (normalizedBody.length > MESSAGE_MAX_LENGTH) {
+    throw new ApiError(400, `Message must be ${MESSAGE_MAX_LENGTH} characters or fewer`)
+  }
+
+  const message = await prisma.$transaction(async (tx) => {
+    const updated = await tx.message.updateMany({
+      where: { id: messageId, conversationId, senderId: userId, deletedAt: null },
+      data: { body: normalizedBody, editedAt: new Date() },
+    })
+    if (updated.count === 0) {
+      throw new ApiError(404, 'Message not found')
+    }
+    const result = await tx.message.findUnique({
+      where: { id: messageId },
+      include: messageInclude,
+    })
+    if (!result) {
+      throw new ApiError(404, 'Message not found')
+    }
+    await tx.conversation.update({
+      where: { id: conversationId },
+      data: { updatedAt: new Date() },
+    })
+    return result
+  })
+
+  publishConversationMessage(conversationId, message, 'message.updated')
+  structuredLog('info', 'chat', 'message_edited', {
+    conversationId,
+    messageId,
+    senderId: userId,
+  })
+  return message
+}
+
+export async function deleteConversationMessage(
+  userId: number,
+  conversationId: number,
+  messageId: number,
+) {
+  await requireConversationParticipant(userId, conversationId)
+
+  const message = await prisma.$transaction(async (tx) => {
+    const deletedAt = new Date()
+    const deleted = await tx.message.updateMany({
+      where: { id: messageId, conversationId, senderId: userId, deletedAt: null },
+      data: { body: '', deletedAt },
+    })
+    if (deleted.count === 0) {
+      throw new ApiError(404, 'Message not found')
+    }
+    const result = await tx.message.findUnique({
+      where: { id: messageId },
+      include: messageInclude,
+    })
+    if (!result) {
+      throw new ApiError(404, 'Message not found')
+    }
+    await tx.conversation.update({
+      where: { id: conversationId },
+      data: { updatedAt: deletedAt },
+    })
+    return result
+  })
+
+  publishConversationMessage(conversationId, message, 'message.deleted')
+  structuredLog('info', 'chat', 'message_deleted', {
+    conversationId,
+    messageId,
     senderId: userId,
   })
   return message

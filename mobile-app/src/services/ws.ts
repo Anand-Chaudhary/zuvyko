@@ -1,7 +1,13 @@
+import type { ChatMessage } from "@/types/conversations.types";
+
 export type ChatSocketEvent =
   | { type: "authenticated" }
   | { type: "joined"; conversationId: number }
-  | { type: "message.new"; conversationId: number; message: unknown }
+  | {
+      type: "message.new" | "message.updated" | "message.deleted";
+      conversationId: number;
+      message: ChatMessage;
+    }
   | { type: "error"; message: string };
 
 export function connectChatSocket(

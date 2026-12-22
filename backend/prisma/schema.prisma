@@ -60,15 +60,21 @@ model Message {
   id             Int       @id @default(autoincrement())
   conversationId Int       @map("conversation_id")
   senderId       Int       @map("sender_id")
+  replyToId      Int?      @map("reply_to_id")
   body           String    @db.Text
   createdAt      DateTime  @default(now()) @map("created_at")
+  editedAt       DateTime? @map("edited_at")
+  deletedAt      DateTime? @map("deleted_at")
   readAt         DateTime? @map("read_at")
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender       User         @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  replyTo      Message?     @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies      Message[]    @relation("MessageReplies")
 
   @@index([conversationId, createdAt])
   @@index([senderId])
+  @@index([replyToId])
   @@map("messages")
 }
 
