@@ -241,7 +241,7 @@ export default function LoginPage() {
                   style={{ width: "100%", height: "100%" }}
                 />
               </View>
-              <Text className="text-2xl font-bold text-primary">Zuvygo</Text>
+              <Text className="text-2xl font-bold text-primary">ZuvyGo</Text>
             </View>
 
             <Image
@@ -365,7 +365,7 @@ export default function LoginPage() {
                 accessibilityRole="link"
               >
                 <Text className="text-center text-zinc-400">
-                  New to Zuvygo?{" "}
+                  New to ZuvyGo?{" "}
                   <Text className="font-semibold text-secondary">
                     Create an account
                   </Text>

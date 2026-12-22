@@ -37,6 +37,14 @@ export interface GetNearbyBooksQuery {
   limit?: string
 }
 
+export function getBookSearchTerms(query: string): string[] {
+  return [...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))]
+}
+
+export function escapeBookSearchTerm(term: string): string {
+  return term.replace(/[!%_]/g, '!$&')
+}
+
 export function getBoundingBox(latitude: number, longitude: number, radiusKm: number) {
   const latDelta = radiusKm / 111
   const lngDelta = radiusKm / (111 * Math.cos(latitude * Math.PI / 180))
@@ -79,6 +87,10 @@ export async function getNearbyBooks(userId: number, query: GetNearbyBooksQuery 
 
   const box = getBoundingBox(requester.latitude, requester.longitude, radius)
   const search = query.q?.trim()
+  if (search && search.length > 100) {
+    throw new ApiError(400, 'Search query must be 100 characters or fewer')
+  }
+  const searchTerms = search ? getBookSearchTerms(search) : []
   const genre = query.genre?.trim()
 
   let longitudeFilter: Prisma.Sql
@@ -111,8 +123,19 @@ export async function getNearbyBooks(userId: number, query: GetNearbyBooksQuery 
   const blockFilter = blockedIds.length > 0
     ? Prisma.sql`AND u.id NOT IN (${Prisma.join(blockedIds)})`
     : Prisma.empty
-  const searchFilter = search
-    ? Prisma.sql`AND (b.title LIKE ${`%${search}%`} OR b.author LIKE ${`%${search}%`})`
+  const searchFilter = searchTerms.length > 0
+    ? Prisma.sql`AND ${Prisma.join(
+        searchTerms.map((term) => {
+          const pattern = `%${escapeBookSearchTerm(term)}%`
+          return Prisma.sql`(
+            LOWER(b.title) LIKE ${pattern} ESCAPE '!'
+            OR LOWER(b.author) LIKE ${pattern} ESCAPE '!'
+            OR LOWER(COALESCE(b.description, '')) LIKE ${pattern} ESCAPE '!'
+            OR LOWER(COALESCE(b.genre, '')) LIKE ${pattern} ESCAPE '!'
+          )`
+        }),
+        ' AND ',
+      )}`
     : Prisma.empty
   const genreFilter = genre
     ? Prisma.sql`AND b.genre LIKE ${`%${genre}%`}`

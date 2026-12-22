@@ -29,6 +29,7 @@ import type { Book } from "@/types/books.types";
 import { useAuthStore } from "@/store/auth.store";
 import { useWishlistStore } from "@/store/wishlist.store";
 import { matchesApi } from "@/services/api/matches.api";
+import { booksApi } from "@/services/api/books.api";
 import type { MatchSuggestion } from "@/types/matches.types";
 
 const CATEGORIES = [
@@ -262,6 +263,9 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [searchVisible, setSearchVisible] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+  const [searchResults, setSearchResults] = useState<Book[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [radius, setRadius] = useState(5);
   const [savingWishlistBookId, setSavingWishlistBookId] = useState<number | null>(null);
   const [notificationsVisible, setNotificationsVisible] = useState(false);
@@ -340,6 +344,39 @@ export default function HomeScreen() {
   }, [loadMatches]);
 
   useEffect(() => {
+    if (!searchVisible) return;
+
+    let active = true;
+    const timeout = setTimeout(() => {
+      setIsSearching(true);
+      setSearchError(null);
+      void booksApi
+        .getBooks({
+          q: query.trim() || undefined,
+          genre: categoryFilter || undefined,
+          radius,
+          limit: 50,
+        })
+        .then((results) => {
+          if (active) setSearchResults(results);
+        })
+        .catch((error: unknown) => {
+          if (!active) return;
+          setSearchResults([]);
+          setSearchError(getAuthErrorMessage(error));
+        })
+        .finally(() => {
+          if (active) setIsSearching(false);
+        });
+    }, 300);
+
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+    };
+  }, [categoryFilter, query, radius, searchVisible]);
+
+  useEffect(() => {
     if (!token || user) {
       return;
     }
@@ -359,30 +396,11 @@ export default function HomeScreen() {
     const nextQuery = params.q ?? "";
     setQuery(nextQuery);
     setCategoryFilter(params.category ?? null);
+    setSearchResults([]);
+    setSearchError(null);
+    setIsSearching(true);
     setSearchVisible(true);
-    void fetchBooks({
-      q: nextQuery || undefined,
-      genre: params.category || undefined,
-      radius,
-    }).catch(() => undefined);
   };
-
-  const normalizedQuery = query.trim().toLowerCase();
-  const normalizedCategory = categoryFilter?.toLowerCase();
-  const searchResults = books.filter((book) => {
-    const matchesQuery =
-      !normalizedQuery ||
-      `${book.title} ${book.author} ${book.description ?? ""} ${book.genre ?? ""}`
-        .toLowerCase()
-        .includes(normalizedQuery);
-    const matchesCategory =
-      !normalizedCategory ||
-      book.genre?.toLowerCase().includes(normalizedCategory);
-    return (
-      matchesQuery &&
-      matchesCategory
-    );
-  });
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -408,7 +426,7 @@ export default function HomeScreen() {
   };
 
   const handleLogout = () => {
-    Alert.alert("Log out", "Are you sure you want to log out of Zuvygo?", [
+    Alert.alert("Log out", "Are you sure you want to log out of ZuvyGo?", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Log out",
@@ -508,7 +526,7 @@ export default function HomeScreen() {
               </Text>
             </View>
             <Text className="text-2xl font-bold text-white">
-              Welcome to Zuvygo
+              Welcome to ZuvyGo
             </Text>
             <Text className="text-base text-zinc-400">
               Find your next read, or give an old one a second life.
@@ -733,8 +751,14 @@ export default function HomeScreen() {
               <TextInput
                 autoFocus
                 value={query}
-                onChangeText={setQuery}
-                placeholder="Title or author"
+                onChangeText={(value) => {
+                  setQuery(value);
+                  setSearchResults([]);
+                  setIsSearching(true);
+                  setSearchError(null);
+                }}
+                maxLength={100}
+                placeholder="Title, author, genre or keywords"
                 placeholderTextColor="#71717a"
                 returnKeyType="search"
                 autoCorrect={false}
@@ -758,7 +782,13 @@ export default function HomeScreen() {
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{ gap: 8 }}
             >
-              {searchResults.length > 0 ? (
+              {isSearching ? (
+                <ActivityIndicator size="small" color={DARK} />
+              ) : searchError ? (
+                <Text className="py-6 text-center text-red-600">
+                  Search failed: {searchError}
+                </Text>
+              ) : searchResults.length > 0 ? (
                 searchResults.map((book) => (
                   <Pressable
                     key={book.id}
@@ -783,7 +813,11 @@ export default function HomeScreen() {
                 ))
               ) : (
                 <Text className="py-6 text-center text-zinc-500">
-                  No books match "{query}".
+                  {query.trim()
+                    ? `No books match: ${query}`
+                    : categoryFilter
+                      ? `No books found for ${categoryFilter}.`
+                      : "No books found nearby."}
                 </Text>
               )}
             </ScrollView>
