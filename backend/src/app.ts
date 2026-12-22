@@ -6,6 +6,7 @@ import cors from 'cors'
 import morgan from 'morgan'
 import appRouter from './routes/index'
 import { ApiResponse } from './utils/response';
+import { structuredLog } from './utils/logger'
 
 const app = express();
 
@@ -47,14 +48,32 @@ app.use((_, res, next) => {
 
 app.use('/api/v1', appRouter)
 
-app.use((err: any, _req: any, res: any, _next: any) => {
+app.use((err: any, req: any, res: any, _next: any) => {
   const status = err?.status ?? 500
   const message = err?.message ?? 'Internal Server Error'
+  const code = err?.code ?? (status >= 500 ? 'INTERNAL_ERROR' : 'API_ERROR')
+
+  if (req?.path?.includes('/swaps')) {
+    structuredLog(status >= 500 ? 'error' : 'warn', 'swap', 'swap_request_failed', {
+      status,
+      code,
+      method: req.method,
+      path: req.path,
+    })
+  } else if (req?.path?.includes('/conversations')) {
+    structuredLog(status >= 500 ? 'error' : 'warn', 'chat', 'chat_request_failed', {
+      status,
+      code,
+      method: req.method,
+      path: req.path,
+    })
+  }
 
   return res.status(status).json({
     success: false,
     message,
     status,
+    code,
     data: null
   })
 })

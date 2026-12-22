@@ -5,6 +5,7 @@ import prisma, {
 } from '../lib/prisma'
 import { ApiError } from '../utils/error'
 import { sendPushToUser } from './push.services'
+import { structuredLog } from '../utils/logger'
 
 const REQUEST_EXPIRY_DAYS = 7
 const MAX_MESSAGE_LENGTH = 1000
@@ -346,6 +347,7 @@ export async function createSwapRequest(userId: number, input: unknown) {
     'Someone wants to swap a book with you.',
     { type: 'swap_request', swapId: created.id },
   )
+  structuredLog('info', 'swap', 'swap_request_created', { swapId: created.id, userId })
   return sanitizeSwapForUser(created, userId)
 }
 
@@ -446,6 +448,7 @@ export async function acceptSwapRequest(userId: number, id: number) {
     'A swap request has been accepted. You can now chat.',
     { type: 'swap_accepted', swapId: result.id },
   )
+  structuredLog('info', 'swap', 'swap_request_accepted', { swapId: result.id, userId })
   return sanitizeSwapForUser(result, userId)
 }
 
@@ -485,6 +488,7 @@ export async function declineSwapRequest(userId: number, id: number) {
     'A swap request has been declined.',
     { type: 'swap_declined', swapId: result.id },
   )
+  structuredLog('info', 'swap', 'swap_request_declined', { swapId: result.id, userId })
   return sanitizeSwapForUser(result, userId)
 }
 
@@ -537,6 +541,7 @@ export async function cancelSwapRequest(userId: number, id: number) {
   if (!result) {
     throw new ApiError(409, 'This request has expired')
   }
+  structuredLog('info', 'swap', 'swap_request_cancelled', { swapId: result.id, userId })
   return sanitizeSwapForUser(result, userId)
 }
 
@@ -600,6 +605,12 @@ export async function completeSwapRequest(userId: number, id: number) {
       include: swapInclude,
     })
   })
+  structuredLog(
+    'info',
+    'swap',
+    result.status === SwapStatus.COMPLETED ? 'swap_completed' : 'swap_completion_recorded',
+    { swapId: result.id, userId, status: result.status },
+  )
   return sanitizeSwapForUser(result, userId)
 }
 
@@ -611,5 +622,8 @@ export async function expirePendingSwapRequests(now = new Date()) {
     },
     data: { status: SwapStatus.EXPIRED },
   })
+  if (result.count > 0) {
+    structuredLog('info', 'swap', 'swap_requests_expired', { count: result.count })
+  }
   return result.count
 }

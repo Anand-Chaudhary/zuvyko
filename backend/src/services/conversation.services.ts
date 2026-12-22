@@ -2,6 +2,7 @@ import prisma, { SwapStatus } from '../lib/prisma'
 import { publishConversationMessage } from '../lib/chat-ws'
 import { ApiError } from '../utils/error'
 import { sendPushToUser } from './push.services'
+import { structuredLog } from '../utils/logger'
 
 const MESSAGE_MAX_LENGTH = 2000
 const RATE_LIMIT_WINDOW_MS = 60_000
@@ -215,6 +216,11 @@ export async function sendConversationMessage(userId: number, conversationId: nu
     'You received a new message in Zuvyko.',
     { type: 'new_message', conversationId },
   )
+  structuredLog('info', 'chat', 'message_sent', {
+    conversationId,
+    messageId: message.id,
+    senderId: userId,
+  })
   return message
 }
 

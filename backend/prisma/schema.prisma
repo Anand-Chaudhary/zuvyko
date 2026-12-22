@@ -161,6 +161,7 @@ model Book {
 
   @@index([userId])
   @@index([status])
+  @@index([status, userId, genre])
   @@map("books")
 }
 
@@ -176,6 +177,7 @@ model WishlistItem {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([userId, title, author, genre])
   @@map("wishlist_items")
 }
 

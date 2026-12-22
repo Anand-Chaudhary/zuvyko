@@ -1,13 +1,14 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import Toast from 'react-native-toast-message';
-import { useColorScheme } from 'react-native';
+import { Platform, useColorScheme } from 'react-native';
 import { useEffect } from 'react';
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import * as Device from 'expo-device';
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
-import { Platform } from 'react-native';
+import { isRunningInExpoGo } from 'expo';
 
 import '../global.css';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
@@ -32,6 +33,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (!token || !Device.isDevice) return
+    if (Platform.OS === 'android' && isRunningInExpoGo()) return
 
     void (async () => {
       const permission = await Notifications.requestPermissionsAsync();
@@ -40,7 +42,7 @@ export default function RootLayout() {
       if (Platform.OS === 'android') {
         await Notifications.setNotificationChannelAsync('default', {
           name: 'Zuvyko',
-          importance: Notifications.AndroidImportance.DEFAULT,
+          importance: AndroidImportance.DEFAULT,
         });
       }
 

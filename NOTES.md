@@ -70,3 +70,11 @@
 - Backend build check: `npm run build`.
 - Frontend build: `npm run build`; lint: `npm run lint`.
 - Mobile lint: `npm run lint` (Expo/ESLint).
+
+## Milestone 8 hardening
+
+- Search requests are limited to 60 per minute per authenticated user; swap creation to 10 per minute; chat sends to 20 per minute.
+- API error responses include `status` and a machine-readable `code`. Rate-limit responses set `X-RateLimit-*` and `Retry-After`.
+- Swap and chat service events use JSON structured logs for success and error paths.
+- Nearby and match reads use the `users(latitude, longitude)`, `books(status, user_id, genre)`, and `wishlist_items(user_id, title, author, genre)` indexes.
+- Endpoint shapes and manual end-to-end coverage are documented in `backend/API.md` and `backend/E2E_TEST.md`.
