@@ -19,7 +19,8 @@
         "backgroundColor": "#131927",
         "foregroundImage": "./assets/images/app-icon-foreground.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.aahhhkash.zuvygo"
     },
     "web": {
       "output": "server",
