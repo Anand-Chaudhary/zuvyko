@@ -273,7 +273,7 @@ export async function createSwapRequest(userId: number, input: unknown) {
 
     const requestedBook = await tx.book.findUnique({
       where: { id: data.requestedBookId },
-      select: { id: true, userId: true, status: true },
+      select: { id: true, title: true, userId: true, status: true },
     })
     if (!requestedBook) {
       throw new ApiError(404, 'Requested book not found')
@@ -337,6 +337,15 @@ export async function createSwapRequest(userId: number, input: unknown) {
         expiresAt: new Date(now.getTime() + REQUEST_EXPIRY_DAYS * 24 * 60 * 60 * 1000),
       },
       include: swapInclude,
+    })
+    await tx.notification.create({
+      data: {
+        userId: requestedBook.userId,
+        type: 'swap_request',
+        title: 'New swap request',
+        body: `Someone wants to swap for "${requestedBook.title}".`,
+        data: { swapId: created.id, box: 'incoming' },
+      },
     })
     return created
   })
@@ -420,10 +429,26 @@ export async function acceptSwapRequest(userId: number, id: number) {
       throw new ApiError(409, 'This request is no longer pending')
     }
 
-    await tx.conversation.create({
+    const conversation = await tx.conversation.create({
       data: { swapRequestId: id },
     })
+    await tx.notification.create({
+      data: {
+        userId: request.requesterId,
+        type: 'swap_accepted',
+        title: 'Swap request accepted',
+        body: 'Your request was accepted. You can now chat with the book owner.',
+        data: { swapId: request.id, conversationId: conversation.id, box: 'outgoing' },
+      },
+    })
 
+    const overlappingRequests = await tx.swapRequest.findMany({
+      where: {
+        id: { in: swapIds, not: id },
+        status: SwapStatus.PENDING,
+      },
+      select: { id: true, requesterId: true },
+    })
     await tx.swapRequest.updateMany({
       where: {
         id: { not: id },
@@ -435,21 +460,51 @@ export async function acceptSwapRequest(userId: number, id: number) {
       },
       data: { status: SwapStatus.DECLINED },
     })
+    await Promise.all(
+      overlappingRequests.map((overlap) =>
+        tx.notification.create({
+          data: {
+            userId: overlap.requesterId,
+            type: 'swap_declined',
+            title: 'Swap request declined',
+            body: 'This request was closed because another swap was accepted for the same book.',
+            data: { swapId: overlap.id, box: 'outgoing' },
+          },
+        }),
+      ),
+    )
 
-    return getSwapForUpdate(tx, id)
+    return {
+      swap: await getSwapForUpdate(tx, id),
+      declinedRequests: overlappingRequests,
+    }
   })
 
   if (!result) {
     throw new ApiError(409, 'This request has expired')
   }
-  await sendPushToUser(
-    result.requesterId,
-    'Swap request accepted',
-    'A swap request has been accepted. You can now chat.',
-    { type: 'swap_accepted', swapId: result.id },
-  )
-  structuredLog('info', 'swap', 'swap_request_accepted', { swapId: result.id, userId })
-  return sanitizeSwapForUser(result, userId)
+  await Promise.all([
+    sendPushToUser(
+      result.swap.requesterId,
+      'Swap request accepted',
+      'A swap request has been accepted. You can now chat.',
+      { type: 'swap_accepted', swapId: result.swap.id },
+    ),
+    ...result.declinedRequests.map((request) =>
+      sendPushToUser(
+        request.requesterId,
+        'Swap request declined',
+        'Another swap was accepted for the same book.',
+        { type: 'swap_declined', swapId: request.id },
+      ),
+    ),
+  ])
+  structuredLog('info', 'swap', 'swap_request_accepted', {
+    swapId: result.swap.id,
+    userId,
+    declinedCount: result.declinedRequests.length,
+  })
+  return sanitizeSwapForUser(result.swap, userId)
 }
 
 export async function declineSwapRequest(userId: number, id: number) {
@@ -476,6 +531,15 @@ export async function declineSwapRequest(userId: number, id: number) {
     if (updated.count !== 1) {
       throw new ApiError(409, 'This request is no longer pending')
     }
+    await tx.notification.create({
+      data: {
+        userId: request.requesterId,
+        type: 'swap_declined',
+        title: 'Swap request declined',
+        body: 'The book owner declined your swap request.',
+        data: { swapId: request.id, box: 'outgoing' },
+      },
+    })
     return getSwapForUpdate(tx, id)
   })
 
@@ -535,18 +599,39 @@ export async function cancelSwapRequest(userId: number, id: number) {
       throw new ApiError(409, 'This swap has already changed')
     }
 
+    const recipientId = isRequester ? request.ownerId : request.requesterId
+    await tx.notification.create({
+      data: {
+        userId: recipientId,
+        type: 'swap_cancelled',
+        title: 'Swap cancelled',
+        body: 'The other reader cancelled this swap.',
+        data: {
+          swapId: request.id,
+          box: recipientId === request.ownerId ? 'incoming' : 'outgoing',
+        },
+      },
+    })
     return getSwapForUpdate(tx, id)
   })
 
   if (!result) {
     throw new ApiError(409, 'This request has expired')
   }
+  const recipientId =
+    result.requesterId === userId ? result.ownerId : result.requesterId
+  await sendPushToUser(
+    recipientId,
+    'Swap cancelled',
+    'The other reader cancelled this swap.',
+    { type: 'swap_cancelled', swapId: result.id },
+  )
   structuredLog('info', 'swap', 'swap_request_cancelled', { swapId: result.id, userId })
   return sanitizeSwapForUser(result, userId)
 }
 
 export async function completeSwapRequest(userId: number, id: number) {
-  const result = await prisma.$transaction(async (tx) => {
+  const completion = await prisma.$transaction(async (tx) => {
     await lockSwap(tx, id)
     const request = await getSwapForUpdate(tx, id)
     const isRequester = request.requesterId === userId
@@ -565,6 +650,9 @@ export async function completeSwapRequest(userId: number, id: number) {
     await lockBooks(tx, bookIds)
 
     const now = new Date()
+    const alreadyConfirmed = isRequester
+      ? request.requesterDoneAt !== null
+      : request.ownerDoneAt !== null
     const requesterDoneAt = isRequester ? request.requesterDoneAt ?? now : request.requesterDoneAt
     const ownerDoneAt = isOwner ? request.ownerDoneAt ?? now : request.ownerDoneAt
     const isComplete = requesterDoneAt !== null && ownerDoneAt !== null
@@ -595,7 +683,7 @@ export async function completeSwapRequest(userId: number, id: number) {
       }
     }
 
-    return tx.swapRequest.update({
+    const swap = await tx.swapRequest.update({
       where: { id },
       data: {
         requesterDoneAt,
@@ -604,7 +692,45 @@ export async function completeSwapRequest(userId: number, id: number) {
       },
       include: swapInclude,
     })
+    if (!alreadyConfirmed) {
+      const recipientId =
+        request.requesterId === userId ? request.ownerId : request.requesterId
+      await tx.notification.create({
+        data: {
+          userId: recipientId,
+          type: isComplete ? 'swap_completed' : 'swap_completion_pending',
+          title: isComplete ? 'Swap completed' : 'Swap completion confirmed',
+          body: isComplete
+            ? 'Both readers confirmed the exchange.'
+            : 'The other reader marked the exchange complete. Confirm when you are ready.',
+          data: {
+            swapId: request.id,
+            box: recipientId === request.ownerId ? 'incoming' : 'outgoing',
+          },
+        },
+      })
+    }
+    return { swap, alreadyConfirmed }
   })
+  const result = completion.swap
+  if (!completion.alreadyConfirmed) {
+    await sendPushToUser(
+      result.requesterId === userId ? result.ownerId : result.requesterId,
+      result.status === SwapStatus.COMPLETED
+        ? 'Swap completed'
+        : 'Swap completion confirmed',
+      result.status === SwapStatus.COMPLETED
+        ? 'Both readers confirmed the exchange.'
+        : 'The other reader marked the exchange complete.',
+      {
+        type:
+          result.status === SwapStatus.COMPLETED
+            ? 'swap_completed'
+            : 'swap_completion_pending',
+        swapId: result.id,
+      },
+    )
+  }
   structuredLog(
     'info',
     'swap',

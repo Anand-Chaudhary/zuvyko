@@ -44,6 +44,7 @@ function installPrismaMock(books: TestBook[], swaps: TestSwap[] = []) {
   const swapRows = new Map(swaps.map((swap) => [swap.id, { ...swap }]))
   const conversations = new Map<number, { id: number; swapRequestId: number }>()
   const lockQueries: Array<{ sql: string; values: unknown[] }> = []
+  const notifications: Array<Record<string, unknown>> = []
   let nextId = Math.max(100, ...swaps.map((swap) => swap.id + 1))
   let nextConversationId = 1
   let transactionTail = Promise.resolve()
@@ -61,6 +62,7 @@ function installPrismaMock(books: TestBook[], swaps: TestSwap[] = []) {
     swapUpdate: client.swapRequest.update,
     swapUpdateMany: client.swapRequest.updateMany,
     conversationCreate: client.conversation.create,
+    notificationCreate: client.notification.create,
     blockFindFirst: client.block.findFirst,
   }
 
@@ -121,6 +123,7 @@ function installPrismaMock(books: TestBook[], swaps: TestSwap[] = []) {
 
     const booksBefore = new Map([...bookRows].map(([id, row]) => [id, { ...row }]))
     const swapsBefore = new Map([...swapRows].map(([id, row]) => [id, { ...row }]))
+    const notificationsBefore = notifications.length
     try {
       return await callback(client)
     } catch (error) {
@@ -128,6 +131,7 @@ function installPrismaMock(books: TestBook[], swaps: TestSwap[] = []) {
       swapRows.clear()
       swapsBefore.forEach((row, id) => swapRows.set(id, row))
       booksBefore.forEach((row, id) => bookRows.set(id, row))
+      notifications.splice(notificationsBefore)
       throw error
     } finally {
       release()
@@ -139,7 +143,9 @@ function installPrismaMock(books: TestBook[], swaps: TestSwap[] = []) {
   }
   client.book.findUnique = async ({ where }: { where: { id: number } }) => {
     const book = bookRows.get(where.id)
-    return book ? { id: book.id, userId: book.userId, status: book.status } : null
+    return book
+      ? { id: book.id, title: book.title, userId: book.userId, status: book.status }
+      : null
   }
   client.book.updateMany = async ({
     where,
@@ -222,11 +228,17 @@ function installPrismaMock(books: TestBook[], swaps: TestSwap[] = []) {
     conversations.set(data.swapRequestId, conversation)
     return conversation
   }
+  client.notification.create = async ({ data }: { data: Record<string, unknown> }) => {
+    const notification = { id: notifications.length + 1, ...data }
+    notifications.push(notification)
+    return notification
+  }
   client.block.findFirst = async () => null
 
   return {
     books: bookRows,
     swaps: swapRows,
+    notifications,
     lockQueries,
     restore() {
       client.$transaction = originals.transaction
@@ -240,6 +252,7 @@ function installPrismaMock(books: TestBook[], swaps: TestSwap[] = []) {
       client.swapRequest.update = originals.swapUpdate
       client.swapRequest.updateMany = originals.swapUpdateMany
       client.conversation.create = originals.conversationCreate
+      client.notification.create = originals.notificationCreate
       client.block.findFirst = originals.blockFindFirst
     },
   }
@@ -300,6 +313,8 @@ test('swap creation validates ownership, availability, message, and open duplica
     assert.equal(created.ownerId, 2)
     assert.equal(created.message, 'I would love this book.')
     assert.ok(created.expiresAt.getTime() > Date.now() + 6 * 24 * 60 * 60 * 1000)
+    assert.equal(db.notifications[0]?.userId, 2)
+    assert.equal(db.notifications[0]?.type, 'swap_request')
 
     await assert.rejects(
       () => createSwapRequest(1, { requestedBookId: 1 }),
@@ -379,6 +394,10 @@ test('accept reserves both books and declines other pending requests sharing eit
     assert.equal(db.swaps.get(11)?.status, SwapStatus.DECLINED)
     assert.equal(db.swaps.get(12)?.status, SwapStatus.DECLINED)
     assert.equal(accepted.conversation?.id, 1)
+    assert.deepEqual(
+      db.notifications.map(({ type }) => type),
+      ['swap_accepted', 'swap_declined', 'swap_declined'],
+    )
   } finally {
     db.restore()
   }
@@ -500,6 +519,8 @@ test('cancelling an accepted swap releases its reserved books', async () => {
     )
     const cancelled = await cancelSwapRequest(2, 10)
     assert.equal(cancelled.status, SwapStatus.CANCELLED)
+    assert.equal(db.notifications[0]?.userId, 1)
+    assert.equal(db.notifications[0]?.type, 'swap_cancelled')
     assert.equal(db.books.get(1)?.status, BookStatus.AVAILABLE)
     assert.equal(db.books.get(2)?.status, BookStatus.AVAILABLE)
   } finally {
@@ -571,6 +592,10 @@ test('both participants must confirm completion before books become swapped', as
     assert.ok(completed.ownerDoneAt)
     assert.equal(db.books.get(1)?.status, BookStatus.SWAPPED)
     assert.equal(db.books.get(2)?.status, BookStatus.SWAPPED)
+    assert.deepEqual(
+      db.notifications.map(({ type }) => type),
+      ['swap_completion_pending', 'swap_completed'],
+    )
     await assert.rejects(
       () => cancelSwapRequest(1, 10),
       (error: unknown) => error instanceof ApiError && error.status === 409,

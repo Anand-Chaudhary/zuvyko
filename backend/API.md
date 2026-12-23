@@ -85,6 +85,14 @@ Messaging is limited to 20 sends per minute per user. Terminal swaps and blocked
 
 WebSocket: connect to the HTTP server and send `{"type":"auth","token":"<access-token>"}`, then `{"type":"join","conversationId":<id>}`. Broadcast payload: `{"type":"message.new","conversationId":<id},"message":{...}}`.
 
+## Notifications
+
+- `GET /notifications` - return the latest 50 notifications and the total unread count.
+- `PATCH /notifications/:id/read` - mark one of the signed-in user's notifications as read.
+- `POST /notifications/read-all` - mark all of the signed-in user's notifications as read.
+
+Swap requests, swap decisions, and new chat messages create in-app notifications. Notification records are private to the recipient.
+
 ## Push, blocks, and reports
 
 - `PUT /push-tokens` and `DELETE /push-tokens/:token` - register/remove device push tokens.

@@ -228,6 +228,10 @@ export async function sendConversationMessage(userId: number, conversationId: nu
     }
   }
 
+  const recipientId =
+    conversation.swapRequest.requesterId === userId
+      ? conversation.swapRequest.ownerId
+      : conversation.swapRequest.requesterId
   const message = await prisma.$transaction(async (tx) => {
     const created = await tx.message.create({
       data: {
@@ -242,13 +246,18 @@ export async function sendConversationMessage(userId: number, conversationId: nu
       where: { id: conversationId },
       data: { updatedAt: new Date() },
     })
+    await tx.notification.create({
+      data: {
+        userId: recipientId,
+        type: 'new_message',
+        title: 'New message',
+        body: 'You received a new message in your swap chat.',
+        data: { conversationId, swapId: conversation.swapRequest.id },
+      },
+    })
     return created
   })
   publishConversationMessage(conversationId, message)
-  const recipientId =
-    conversation.swapRequest.requesterId === userId
-      ? conversation.swapRequest.ownerId
-      : conversation.swapRequest.requesterId
   await sendPushToUser(
     recipientId,
     'New message',

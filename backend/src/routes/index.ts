@@ -8,6 +8,7 @@ import matchRouter from './match.routes'
 import conversationRouter from './conversation.routes'
 import pushRouter from './push.routes'
 import safetyRouter from './safety.routes'
+import notificationRouter from './notification.routes'
 import { authMiddleware } from '../middleware/auth.middleware'
 import { updateLocation } from '../controllers/auth.controller'
 
@@ -22,6 +23,7 @@ router.use('/matches', matchRouter)
 router.use('/conversations', conversationRouter)
 router.use('/push-tokens', pushRouter)
 router.use('/notifications/push-tokens', pushRouter)
+router.use('/notifications', notificationRouter)
 router.use('/', safetyRouter)
 router.patch('/me/location', authMiddleware, updateLocation)
 

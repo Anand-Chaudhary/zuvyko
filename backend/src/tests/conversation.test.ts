@@ -42,6 +42,7 @@ function installConversationMock() {
       lastName: 'Reader',
     },
   }))
+  const notifications: Array<Record<string, unknown>> = []
   const originals = {
     conversationFindFirst: client.conversation.findFirst,
     transaction: client.$transaction,
@@ -52,6 +53,7 @@ function installConversationMock() {
     messageUpdateMany: client.message.updateMany,
     blockFindFirst: client.block.findFirst,
     conversationUpdate: client.conversation.update,
+    notificationCreate: client.notification.create,
   }
   let blocked = false
   client.conversation.findFirst = async ({ where }: any) => {
@@ -121,9 +123,15 @@ function installConversationMock() {
   }
   client.block.findFirst = async () => blocked ? { id: 1 } : null
   client.conversation.update = async () => baseConversation
+  client.notification.create = async ({ data }: { data: Record<string, unknown> }) => {
+    const notification = { id: notifications.length + 1, ...data }
+    notifications.push(notification)
+    return notification
+  }
 
   return {
     messages,
+    notifications,
     setBlocked(value: boolean) {
       blocked = value
     },
@@ -140,6 +148,7 @@ function installConversationMock() {
       client.message.updateMany = originals.messageUpdateMany
       client.block.findFirst = originals.blockFindFirst
       client.conversation.update = originals.conversationUpdate
+      client.notification.create = originals.notificationCreate
     },
   }
 }
@@ -199,6 +208,8 @@ test('message sends validate content, swap state, and block status', async () =>
     const sent = await sendConversationMessage(7, 44, { body: '  Hello  ' })
     assert.equal(sent.body, 'Hello')
     assert.equal(sent.senderId, 7)
+    assert.equal(mock.notifications[0]?.userId, 8)
+    assert.equal(mock.notifications[0]?.type, 'new_message')
   } finally {
     mock.restore()
   }

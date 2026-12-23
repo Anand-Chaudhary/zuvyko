@@ -15,7 +15,7 @@ import {
   View,
 } from "react-native";
 import { ReactNode, useCallback, useEffect, useState } from "react";
-import { useRouter, type RelativePathString } from "expo-router";
+import { useFocusEffect, useRouter, type RelativePathString } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 
@@ -31,6 +31,7 @@ import { useWishlistStore } from "@/store/wishlist.store";
 import { matchesApi } from "@/services/api/matches.api";
 import { booksApi } from "@/services/api/books.api";
 import type { MatchSuggestion } from "@/types/matches.types";
+import { useNotificationsStore } from "@/store/notifications.store";
 
 const CATEGORIES = [
   { label: "School textbooks", icon: "school-outline" },
@@ -268,9 +269,24 @@ export default function HomeScreen() {
   const [searchError, setSearchError] = useState<string | null>(null);
   const [radius, setRadius] = useState(5);
   const [savingWishlistBookId, setSavingWishlistBookId] = useState<number | null>(null);
-  const [notificationsVisible, setNotificationsVisible] = useState(false);
+  const unreadNotifications = useNotificationsStore((state) => state.unreadCount);
+  const fetchNotifications = useNotificationsStore(
+    (state) => state.fetchNotifications,
+  );
   const [matches, setMatches] = useState<MatchSuggestion[]>([]);
   const [isLoadingMatches, setIsLoadingMatches] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      void fetchNotifications().catch((error: unknown) => {
+        Toast.show({
+          type: "error",
+          text1: "Couldn't load notifications",
+          text2: getAuthErrorMessage(error),
+        });
+      });
+    }, [fetchNotifications]),
+  );
 
   const isOnWishlist = (book: Book) =>
     wishlistItems.some(
@@ -489,12 +505,23 @@ export default function HomeScreen() {
             <Ionicons name="heart-outline" size={21} color={DARK} />
           </Pressable>
           <Pressable
-            onPress={() => setNotificationsVisible(true)}
+            onPress={() => router.push("/notifications")}
             accessibilityRole="button"
-            accessibilityLabel="Open notifications"
-            className="h-11 w-11 items-center justify-center rounded-full border border-zinc-200 bg-white"
+            accessibilityLabel={
+              unreadNotifications > 0
+                ? `Open notifications, ${unreadNotifications} unread`
+                : "Open notifications"
+            }
+            className="relative h-11 w-11 items-center justify-center rounded-full border border-zinc-200 bg-white"
           >
             <Ionicons name="notifications-outline" size={21} color={DARK} />
+            {unreadNotifications > 0 ? (
+              <View className="absolute -right-1 -top-1 min-h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-primary px-1">
+                <Text className="text-[9px] font-bold text-white">
+                  {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                </Text>
+              </View>
+            ) : null}
           </Pressable>
           <Pressable
             onPress={handleLogout}
@@ -684,38 +711,6 @@ export default function HomeScreen() {
           )}
         </Section>
       </ScrollView>
-
-      <Modal
-        visible={notificationsVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setNotificationsVisible(false)}
-      >
-        <View className="flex-1 justify-end bg-black/40">
-          <View className="rounded-t-3xl bg-white px-6 pb-10 pt-5">
-            <View className="mb-8 flex-row items-center justify-between">
-              <Text className="text-xl font-bold text-primary">Notifications</Text>
-              <Pressable
-                onPress={() => setNotificationsVisible(false)}
-                accessibilityRole="button"
-                accessibilityLabel="Close notifications"
-                className="h-9 w-9 items-center justify-center rounded-full bg-zinc-100"
-              >
-                <Ionicons name="close" size={19} color={DARK} />
-              </Pressable>
-            </View>
-            <View className="items-center gap-3 pb-5">
-              <View className="h-16 w-16 items-center justify-center rounded-full bg-secondary">
-                <Ionicons name="notifications-outline" size={28} color={DARK} />
-              </View>
-              <Text className="text-lg font-bold text-primary">Notifications are coming soon</Text>
-              <Text className="max-w-xs text-center leading-5 text-zinc-500">
-                Swap and book updates will appear here when notifications are available.
-              </Text>
-            </View>
-          </View>
-        </View>
-      </Modal>
 
       <Modal
         visible={searchVisible}

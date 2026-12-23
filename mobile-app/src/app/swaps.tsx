@@ -10,7 +10,11 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter, type RelativePathString } from "expo-router";
+import {
+  useLocalSearchParams,
+  useRouter,
+  type RelativePathString,
+} from "expo-router";
 import Toast from "react-native-toast-message";
 
 import BookCover from "@/components/books/book-cover";
@@ -24,6 +28,7 @@ const DARK = "#0a1122";
 
 export default function SwapsRoute() {
   const router = useRouter();
+  const { box: requestedBox } = useLocalSearchParams<{ box?: string }>();
   const userId = useAuthStore((state) => state.user?.id);
   const incoming = useSwapsStore((state) => state.incoming);
   const outgoing = useSwapsStore((state) => state.outgoing);
@@ -35,8 +40,16 @@ export default function SwapsRoute() {
   const declineRequest = useSwapsStore((state) => state.declineRequest);
   const cancelRequest = useSwapsStore((state) => state.cancelRequest);
   const completeRequest = useSwapsStore((state) => state.completeRequest);
-  const [box, setBox] = useState<SwapBox>("incoming");
+  const [box, setBox] = useState<SwapBox>(
+    requestedBox === "outgoing" ? "outgoing" : "incoming",
+  );
   const swaps = box === "incoming" ? incoming : outgoing;
+
+  useEffect(() => {
+    if (requestedBox === "incoming" || requestedBox === "outgoing") {
+      setBox(requestedBox);
+    }
+  }, [requestedBox]);
 
   const loadSwaps = useCallback(async () => {
     try {

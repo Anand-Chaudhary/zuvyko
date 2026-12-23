@@ -37,6 +37,7 @@ model User {
   blockingUsers        Block[] @relation("BlockingUsers")
   sentMessages         Message[] @relation("MessageSender")
   pushTokens           PushToken[]
+  notifications        Notification[]
   reportsMade          Report[] @relation("ReportReporter")
   reportsReceived      Report[] @relation("ReportTarget")
 
@@ -103,6 +104,22 @@ model PushToken {
 
   @@index([userId])
   @@map("push_tokens")
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  type      String   @db.VarChar(40)
+  title     String   @db.VarChar(120)
+  body      String   @db.VarChar(255)
+  data      Json?
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
 }
 
 model Report {
