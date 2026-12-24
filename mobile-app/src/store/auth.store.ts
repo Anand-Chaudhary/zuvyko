@@ -26,6 +26,7 @@ type AuthStore = {
   updateProfile: (payload: UpdateProfileRequest) => Promise<AuthUser>;
   updateLocation: (payload: UpdateLocationRequest) => Promise<AuthUser>;
   logout: () => Promise<void>;
+  deleteAccount: () => Promise<string>;
 };
 
 export const useAuthStore = create<AuthStore>((set) => ({
@@ -102,5 +103,25 @@ export const useAuthStore = create<AuthStore>((set) => ({
       });
       await useAuth.clearToken();
     }
+  },
+
+  deleteAccount: async () => {
+    const message = await authApi.deleteAccount();
+    set({
+      user: null,
+      token: null,
+      pendingVerificationEmail: null,
+    });
+
+    const cleanupResults = await Promise.allSettled([
+      SecureStore.deleteItemAsync("pushToken"),
+      useAuth.clearToken(),
+    ]);
+    cleanupResults.forEach((result) => {
+      if (result.status === "rejected") {
+        console.error("Local account credential cleanup failed", result.reason);
+      }
+    });
+    return message;
   },
 }));

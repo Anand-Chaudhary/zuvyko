@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -21,10 +22,12 @@ export default function ProfileRoute() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const fetchProfile = useAuthStore((state) => state.fetchProfile);
+  const deleteAccount = useAuthStore((state) => state.deleteAccount);
   const [isLoading, setIsLoading] = useState(!user);
   const [error, setError] = useState<string | null>(null);
   const [pushEnabled, setPushEnabled] = useState(true);
   const [isUpdatingPush, setIsUpdatingPush] = useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -80,6 +83,42 @@ export default function ProfileRoute() {
       });
     } finally {
       setIsUpdatingPush(false);
+    }
+  };
+
+  const confirmDeleteAccount = () => {
+    Alert.alert(
+      "Delete your account?",
+      "Your active account, books, messages, and uploaded images will be deleted. A restricted full account record will be retained in archive storage. This cannot be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete account",
+          style: "destructive",
+          onPress: () => void handleDeleteAccount(),
+        },
+      ],
+    );
+  };
+
+  const handleDeleteAccount = async () => {
+    setIsDeletingAccount(true);
+    try {
+      const message = await deleteAccount();
+      Toast.show({
+        type: "success",
+        text1: "Your account was deleted",
+        text2: message,
+      });
+      router.replace("/auth/login");
+    } catch (deleteError) {
+      Toast.show({
+        type: "error",
+        text1: "Couldn't delete your account",
+        text2: getAuthErrorMessage(deleteError),
+      });
+    } finally {
+      setIsDeletingAccount(false);
     }
   };
 
@@ -190,6 +229,33 @@ export default function ProfileRoute() {
               Edit profile
             </Text>
           </Pressable>
+
+          <View className="gap-3 rounded-2xl border border-red-200 bg-white p-4">
+            <Text className="text-base font-semibold text-red-700">
+              Delete account
+            </Text>
+            <Text className="text-sm text-zinc-600">
+              Permanently remove your account and its associated data from
+              active systems.
+            </Text>
+            <Pressable
+              onPress={confirmDeleteAccount}
+              disabled={isDeletingAccount}
+              accessibilityRole="button"
+              className={`min-h-12 flex-row items-center justify-center gap-2 rounded-xl border border-red-300 px-5 ${
+                isDeletingAccount ? "opacity-60" : ""
+              }`}
+            >
+              {isDeletingAccount ? (
+                <ActivityIndicator size="small" color="#b42318" />
+              ) : (
+                <Ionicons name="trash-outline" size={19} color="#b42318" />
+              )}
+              <Text className="font-semibold text-red-700">
+                {isDeletingAccount ? "Deleting account..." : "Delete account"}
+              </Text>
+            </Pressable>
+          </View>
         </ScrollView>
       ) : (
         <View className="flex-1 items-center justify-center gap-3 px-8">

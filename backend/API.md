@@ -38,6 +38,10 @@ Common codes: `API_ERROR`, `RATE_LIMITED`, `UNAUTHORIZED`, `NOT_FOUND`, `CONFLIC
 - `POST /auth/refresh-token` - refresh the access token.
 - `POST /auth/logout` - remove push tokens and end the session.
 - `PATCH /me/location` - body `{ "latitude": number, "longitude": number, "address?": string }`.
+- `DELETE /account-deletion` - permanently delete the authenticated user's active account and data. A full snapshot of the account and related records is retained in the restricted `archived_users` table.
+- `GET /account-deletion` - public account deletion webpage. Submit this URL (`https://<your-api-host>/api/v1/account-deletion`) as the account deletion URL in the app stores. Users can submit a request by confirming their email and password; attempts are rate limited.
+
+The web form requires the account email, password, and explicit confirmation. Both deletion methods remove locally uploaded profile/book images from active storage. Mobile clients should call the authenticated `DELETE /account-deletion` endpoint.
 
 ## Books
 

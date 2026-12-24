@@ -90,6 +90,13 @@ const logout = async (): Promise<string> => {
   return readMessage(response.data, "Logout");
 };
 
+const deleteAccount = async (): Promise<string> => {
+  const response = await axiosInstance.delete<ApiResponse<null>>(
+    "/account-deletion",
+  );
+  return readMessage(response.data, "Deleting the account");
+};
+
 const getProfile = async (): Promise<AuthUser> => {
   const response = await axiosInstance.get<ApiResponse<{ user: AuthUser }>>(
     "/auth/profile",
@@ -171,6 +178,7 @@ export const authApi = {
   verifyOtp,
   resendOtp,
   logout,
+  deleteAccount,
   getProfile,
   getMe,
   updateProfile,

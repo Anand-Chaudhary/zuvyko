@@ -45,6 +45,15 @@ model User {
   @@map("users")
 }
 
+model ArchivedUser {
+  id             Int      @id @default(autoincrement())
+  originalUserId Int     @unique @map("original_user_id")
+  archivedAt     DateTime @default(now()) @map("archived_at")
+  data           Json
+
+  @@map("archived_users")
+}
+
 model Conversation {
   id            Int      @id @default(autoincrement())
   swapRequestId Int      @unique @map("swap_request_id")
